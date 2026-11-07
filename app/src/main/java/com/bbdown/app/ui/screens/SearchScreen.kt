@@ -56,6 +56,7 @@ import com.bbdown.app.ui.components.LoadingRow
 import com.bbdown.app.ui.components.Pill
 import com.bbdown.app.ui.components.PressableBox
 import com.bbdown.app.ui.components.StaggeredItem
+import com.bbdown.app.ui.style.Style
 import com.bbdown.app.ui.theme.AppTheme
 import com.bbdown.app.ui.theme.Spec
 import com.bbdown.app.ui.theme.Dimens
@@ -88,45 +89,35 @@ fun SearchScreen(vm: AppViewModel) {
         if (inUpper) {
             vm.currentUpper?.let { UpperVideoList(vm, it) }
         } else {
-            Column(Modifier.fillMaxSize().padding(horizontal = Dimens.screenPadding)) {
-                Text("搜索", color = c.fgBright, fontSize = 18.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(top = 14.dp))
-                Text("搜索B站UP主或视频，支持直接下载", color = c.fgDim, fontSize = 11.5.sp,
-                    modifier = Modifier.padding(top = 3.dp, bottom = 10.dp))
+            Column(Modifier.fillMaxSize().padding(16.dp)) {
+                Style.H1("搜索")
+                Style.Lead("搜索B站UP主或视频，支持直接下载")
 
-                // 模式切换
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Pill("UP主", vm.searchMode == 0, { vm.changeSearchMode(0) })
-                    Pill("视频", vm.searchMode == 1, { vm.changeSearchMode(1) })
+                // .search-type-tabs：整体容器 + 内部按钮（选中项 accent 底白字）
+                Style.SegmentedTabs(
+                    options = listOf("UP主", "视频"),
+                    selected = vm.searchMode,
+                    onSelect = { vm.changeSearchMode(it) },
+                )
+
+                // 输入行：input + 「搜索」按钮等高
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Style.Input(
+                        value = keyword,
+                        onValueChange = { keyword = it },
+                        modifier = Modifier.weight(1f),
+                        placeholder = if (vm.searchMode == 0) "输入UP主名称…" else "输入视频关键词…",
+                        height = 44.dp,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Style.Button(
+                        "搜索", { vm.search(keyword) },
+                        kind = Style.Kind.Primary,
+                        enabled = !vm.searchLoading,
+                        height = 44.dp,
+                    )
                 }
                 Spacer(Modifier.height(10.dp))
-
-                // 输入行
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.weight(1f).height(44.dp)
-                            .clip(RoundedCornerShape(Dimens.radiusMd))
-                            .background(c.bgInput)
-                            .border(1.dp, c.borderLight, RoundedCornerShape(Dimens.radiusMd))
-                            .padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        if (keyword.isEmpty()) {
-                            Text(if (vm.searchMode == 0) "输入UP主名称…" else "输入视频关键词…",
-                                color = c.fgDim, fontSize = 12.sp)
-                        }
-                        BasicTextField(
-                            value = keyword,
-                            onValueChange = { keyword = it },
-                            singleLine = true,
-                            textStyle = TextStyle(color = c.fg, fontSize = 12.5.sp),
-                            cursorBrush = SolidColor(c.accent),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    AppButton("搜索", { vm.search(keyword) }, kind = ButtonKind.Primary, enabled = !vm.searchLoading)
-                }
 
                 Spacer(Modifier.height(8.dp))
                 AnimatedVisibility(visible = vm.searchLoading, enter = fadeIn(tween(150)), exit = fadeOut(tween(120))) {

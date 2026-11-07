@@ -43,6 +43,7 @@ import com.bbdown.app.ui.components.AppButton
 import com.bbdown.app.ui.components.ButtonKind
 import com.bbdown.app.ui.components.Pill
 import com.bbdown.app.ui.components.SectionTitle
+import com.bbdown.app.ui.style.Style
 import com.bbdown.app.ui.theme.AppTheme
 import com.bbdown.app.ui.theme.Dimens
 
@@ -62,74 +63,113 @@ private val MODE_LABELS = listOf(
  * 动效：展开的调试面板用 expandVertically；开关项用 Pill 颜色插值。
  */
 @Composable
-fun SettingsScreen(vm: AppViewModel, onRequestAllFilesAccess: () -> Unit = {}) {
+fun SettingsScreen(
+    vm: AppViewModel,
+    onRequestAllFilesAccess: () -> Unit = {},
+    onRequestBatteryExempt: () -> Unit = {},
+) {
     val c = AppTheme.colors
     var showDebug by remember { mutableStateOf(false) }
-    var outDir by remember { mutableStateOf(vm.settings["output_dir"] ?: "") }
+    // 输入框草稿：初始为空（原版不预填实际路径，避免路径过长占满）
+    var outDirDraft by remember { mutableStateOf("") }
 
     LaunchedEffect(showDebug) {
         if (showDebug) vm.loadDebugLogs()
     }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Dimens.screenPadding),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
     ) {
-        Text("设置", color = c.fgBright, fontSize = 18.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(top = 14.dp, bottom = 10.dp))
+        Style.H1("设置")
 
-        // ---------- 下载 ----------
-        SectionTitle("下载")
-        SettingRow("输出目录") {
-            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        // ---------- 主题模式（原版 3 段：深色/浅色/跟随系统）----------
+        // 原版：主题模式是带副标题的区块标题
+        Text("主题模式", color = c.fgBright, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Text("切换深色/浅色外观", color = c.fgDim, fontSize = 11.5.sp, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
+        Style.SegmentedTabs(
+            options = listOf("深色", "浅色", "跟随系统"),
+            selected = when (vm.settings["theme"]) { "light" -> 1; "system" -> 2; else -> 0 },
+            onSelect = { vm.saveSetting("theme", listOf("dark", "light", "system")[it]) },
+        )
+
+        // ---------- 下载目录（输入框 + 检查权限）----------
+        FieldLabel("下载目录")
+        // 原版：输入框默认空，仅显示占位；改动后才写回设置
+        Style.Input(value = outDirDraft, onValueChange = { outDirDraft = it; vm.saveSetting("output_dir", it) },
+            placeholder = "应用私有目录（默认）")
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "默认使用应用私有存储（无需权限）。如需保存到公共目录（如 Movies），需授予「所有文件访问权限」",
+            color = c.fgDim, fontSize = 11.sp, lineHeight = 15.sp,
+        )
+        Spacer(Modifier.height(10.dp))
+        // 权限行：左侧状态 + 右侧授权按钮（原版 .opt-item 结构）
+        Row(
+            Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(c.cardBg).border(1.dp, c.cardBorder, RoundedCornerShape(10.dp))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("文件访问权限", color = c.fg, fontSize = 13.sp)
                 Text(
-                    "写入公共目录需要「所有文件访问」权限，未授权时自动落到应用私有目录",
-                    color = c.fgDim, fontSize = 10.sp, modifier = Modifier.weight(1f),
+                    if (vm.storageGranted) "已授权，可写入公共目录" else "检查失败（未授权，使用私有目录）",
+                    color = if (vm.storageGranted) c.success else c.error,
+                    fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp),
                 )
-                Spacer(Modifier.width(6.dp))
-                AppButton("授权", onRequestAllFilesAccess, fontSize = 10)
             }
-            BasicTextField(
-                value = outDir,
-                onValueChange = { outDir = it },
-                singleLine = true,
-                textStyle = TextStyle(color = c.fg, fontSize = 11.5.sp),
-                cursorBrush = SolidColor(c.accent),
-                modifier = Modifier.fillMaxWidth()
-                    .clip(RoundedCornerShape(Dimens.radiusSm))
-                    .background(c.bgInput)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-            )
-            Spacer(Modifier.height(6.dp))
-            AppButton("保存目录", { vm.saveSetting("output_dir", outDir) }, fontSize = 11)
+            Style.Button("授予权限", onRequestAllFilesAccess, kind = Style.Kind.Secondary, fontSize = 12.sp)
         }
+        Spacer(Modifier.height(10.dp))
+        // 电池优化行（原版 .opt-item）
+        Row(
+            Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(c.cardBg).border(1.dp, c.cardBorder, RoundedCornerShape(10.dp))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("电池优化", color = c.fg, fontSize = 13.sp)
+                Text("已加入白名单，后台下载不被杀", color = c.fgDim, fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 2.dp))
+            }
+            Style.Button("打开设置", onRequestBatteryExempt, kind = Style.Kind.Secondary, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(14.dp))
 
-        SettingRow("线程数") {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                THREAD_OPTIONS.forEach { n ->
-                    Pill(n, (vm.settings["threads"] ?: "8") == n, { vm.saveSetting("threads", n) })
-                }
-            }
-        }
+        // ---------- 线程数（原版分段控件 4/8/16）----------
+        FieldLabel("线程数")
+        Style.SegmentedTabs(
+            options = listOf("4", "8", "16"),
+            selected = when (vm.settings["threads"]) { "4" -> 0; "16" -> 2; else -> 1 },
+            onSelect = { vm.saveSetting("threads", listOf("4", "8", "16")[it]) },
+        )
 
-        SettingRow("下载内容") {
-            Column {
-                MODE_LABELS.chunked(3).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 6.dp)) {
-                        row.forEach { (v, l) ->
-                            Pill(l, (vm.settings["downloadMode"] ?: "all") == v, { vm.saveSetting("downloadMode", v) })
-                        }
-                    }
-                }
-            }
-        }
+        // ---------- 下载内容 ----------
+        FieldLabel("默认模式")
+        Style.SelectBox(
+            options = MODE_LABELS.map { it.second },
+            selectedIndex = MODE_LABELS.indexOfFirst { it.first == (vm.settings["downloadMode"] ?: "all") }.coerceAtLeast(0),
+            onSelect = { vm.saveSetting("downloadMode", MODE_LABELS[it].first) },
+        )
 
-        SettingRow("视频编码") {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("avc" to "AVC", "hevc" to "HEVC", "av1" to "AV1").forEach { (v, l) ->
-                    Pill(l, (vm.settings["preferCodec"] ?: "avc") == v, { vm.saveSetting("preferCodec", v) })
-                }
-            }
-        }
+        // 批量清晰度（原版下拉：自动 / 固定 8K / 4K / 1080P）
+        FieldLabel("批量清晰度")
+        Style.SelectBox(
+            options = listOf("自动（每视频取最高）", "8K", "4K", "1080P", "720P"),
+            selectedIndex = 0,
+            onSelect = { },
+        )
+
+        // ---------- 编码优先级 ----------
+        FieldLabel("编码优先级")
+        Style.SegmentedTabs(
+            options = listOf("AVC", "HEVC", "AV1"),
+            selected = when (vm.settings["preferCodec"]) { "hevc" -> 1; "av1" -> 2; else -> 0 },
+            onSelect = { vm.saveSetting("preferCodec", listOf("avc", "hevc", "av1")[it]) },
+        )
 
         // ---------- 文件名模板 ----------
         SectionTitle("文件名模板")
@@ -155,31 +195,22 @@ fun SettingsScreen(vm: AppViewModel, onRequestAllFilesAccess: () -> Unit = {}) {
             "forceHttp" to "强制HTTP",
             "check_update" to "检查更新",
         ).forEach { (key, label) ->
-            val on = vm.settings[key] == "true"
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(label, color = c.fg, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
-                Pill(if (on) "开" else "关", on, { vm.saveSetting(key, if (on) "false" else "true") })
-            }
-        }
-
-        // ---------- 外观 ----------
-        SectionTitle("外观")
-        SettingRow("主题") {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Pill("深色", vm.darkTheme, { vm.saveSetting("theme", "dark") })
-                Pill("浅色", !vm.darkTheme, { vm.saveSetting("theme", "light") })
-            }
+            // .switch-row：真开关滑块，不是"开/关"文字胶囊
+            Style.SwitchRow(
+                label = label,
+                checked = vm.settings[key] == "true",
+                onCheckedChange = { vm.saveSetting(key, if (it) "true" else "false") },
+            )
         }
 
         // ---------- 调试 ----------
         SectionTitle("调试")
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("调试服务器", color = c.fg, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
-            val on = vm.settings["debug_server"] == "true"
-            Pill(if (on) "开" else "关", on, { vm.saveSetting("debug_server", if (on) "false" else "true") })
+            Style.Switch(
+                checked = vm.settings["debug_server"] == "true",
+                onCheckedChange = { vm.saveSetting("debug_server", if (it) "true" else "false") },
+            )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
             AppButton(if (showDebug) "收起日志" else "查看日志", { showDebug = !showDebug }, fontSize = 11)
@@ -311,4 +342,12 @@ private fun HelpBlock(title: String, lines: List<String>) {
                 modifier = Modifier.padding(vertical = 2.dp))
         }
     }
+}
+
+/** `label.field-label{ font-size:11.5px; color:var(--fg-title); margin-bottom:5px; font-weight:500 }` */
+@Composable
+private fun FieldLabel(text: String) {
+    val c = AppTheme.colors
+    Text(text, color = c.fgTitle, fontSize = 11.5.sp, fontWeight = FontWeight.Medium,
+        modifier = Modifier.padding(bottom = 5.dp))
 }

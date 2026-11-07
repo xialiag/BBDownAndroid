@@ -23,12 +23,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -93,11 +96,13 @@ fun AccountScreen(vm: AppViewModel) {
                 // 登录状态卡
                 item {
                     Box(
-                        Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(Dimens.radiusLg))
+                        Modifier.fillMaxWidth().padding(bottom = 16.dp)
+                            // CSS .login-section{ background:card-bg; border:1px solid card-border;
+                            //                     border-radius:14px; padding:20px }
+                            .clip(RoundedCornerShape(14.dp))
                             .background(c.cardBg)
-                            .border(1.dp, c.cardBorder, RoundedCornerShape(Dimens.radiusLg))
-                            .padding(Spec.UserCard.padding),
+                            .border(1.dp, c.cardBorder, RoundedCornerShape(14.dp))
+                            .padding(20.dp),
                     ) {
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -106,17 +111,15 @@ fun AccountScreen(vm: AppViewModel) {
                                 Column(Modifier.weight(1f)) {
                                     Text(
                                         vm.userName.ifEmpty { if (vm.webLogin || vm.tvLogin) "已登录" else "未登录" },
-                                        color = c.fgBright, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                                        color = c.fgBright, fontSize = 15.sp, fontWeight = FontWeight.Medium,
                                     )
                                     if (vm.userId.isNotEmpty()) {
-                                        Text("UID: ${vm.userId}", color = c.fgDim, fontSize = 11.sp)
+                                        Text("UID: ${vm.userId}", color = c.fgDim, fontSize = 11.5.sp, fontFamily = com.bbdown.app.ui.theme.MonoFamily)
                                     }
                                     Spacer(Modifier.height(6.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        StatusBadge(if (vm.webLogin) "网页版" else "网页版未登录",
-                                            if (vm.webLogin) c.success else c.fgDim)
-                                        StatusBadge(if (vm.tvLogin) "TV版" else "TV版未登录",
-                                            if (vm.tvLogin) c.success else c.fgDim)
+                                        LoginPill("网页版", vm.webLogin)
+                                        LoginPill("TV版", vm.tvLogin)
                                     }
                                 }
                             }
@@ -150,7 +153,7 @@ fun AccountScreen(vm: AppViewModel) {
                             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             val visible = listOf(0 to "全部") + vm.followTags.take(4)
                             visible.forEach { (id, name) ->
-                                Pill(name, vm.currentFollowTag == id, { vm.changeFollowTag(id) })
+                                FollowTag(name, vm.currentFollowTag == id) { vm.changeFollowTag(id) }
                             }
                         }
                     }
@@ -196,8 +199,18 @@ fun AccountScreen(vm: AppViewModel) {
                     vm.favFoldersError != null && vm.favFolders.isEmpty() ->
                         item { ErrorRow(vm.favFoldersError!!, { vm.loadFavFolders() }) }
                     vm.favFolders.isEmpty() -> item { Text("暂无收藏夹", color = c.fgDim, fontSize = 11.5.sp, modifier = Modifier.padding(vertical = 8.dp)) }
-                    else -> itemsIndexed(vm.favFolders, key = { _, f -> "v" + f.id }) { i, f ->
-                        StaggeredItem(i) { FavFolderCard(f) { vm.openFavFolder(f) } }
+                    else -> item {
+                        // CSS .fav-folder-grid{ display:grid; grid-template-columns:1fr 1fr; gap:8px }
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            vm.favFolders.chunked(2).forEach { row ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    row.forEach { f ->
+                                        Box(Modifier.weight(1f)) { FavFolderCard(f) { vm.openFavFolder(f) } }
+                                    }
+                                    if (row.size == 1) Box(Modifier.weight(1f))
+                                }
+                            }
+                        }
                     }
                 }
                 item { Spacer(Modifier.height(24.dp)) }
@@ -239,29 +252,51 @@ private fun FollowItem(u: UpperItem, onClick: () -> Unit) {
     }
 }
 
+/**
+ * 收藏夹卡片。CSS：
+ *   .fav-folder-card{ display:flex; align-items:center; gap:8px; padding:10px;
+ *                     border:1px solid var(--card-border); border-radius:10px; background:var(--card-bg) }
+ *   .ff-icon{ width:28px; height:28px; border-radius:8px; background:var(--accent-btn) }
+ *   .ff-title{ font-size:12.5px }  .ff-count{ font-size:10.5px; color:fg-dim }
+ */
 @Composable
 private fun FavFolderCard(f: FavFolderItem, onClick: () -> Unit) {
     val c = AppTheme.colors
     PressableBox(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
-            .clip(RoundedCornerShape(Spec.FavFolderCard.radius))
-            .background(c.cardBg).border(1.dp, c.cardBorder, RoundedCornerShape(Spec.FavFolderCard.radius))
-            .padding(Spec.FavFolderCard.padding),
+        modifier = Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(c.cardBg).border(1.dp, c.cardBorder, RoundedCornerShape(10.dp))
+            .padding(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            // .ff-icon 28x28 圆角 8，accent-btn 实底白图标
             Box(
-                Modifier.size(34.dp).clip(RoundedCornerShape(Dimens.radiusSm))
-                    .background(c.accent.copy(alpha = 0.18f)),
+                Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(c.accentBtn),
                 contentAlignment = Alignment.Center,
-            ) { Text("★", color = c.accent, fontSize = 15.sp) }
-            Spacer(Modifier.width(10.dp))
+            ) { Text("★", color = Color.White, fontSize = 13.sp) }
+            Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text(f.title, color = c.fg, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("${f.mediaCount} 个视频", color = c.fgDim, fontSize = 10.5.sp)
             }
-            Text("›", color = c.fgDim, fontSize = 18.sp)
         }
+    }
+}
+
+/** 关注分组标签。CSS `.follow-tag-item{ padding:4px 10px; border-radius:14px; border:1px solid card-border }` */
+@Composable
+private fun FollowTag(label: String, active: Boolean, onClick: () -> Unit) {
+    val c = AppTheme.colors
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (active) c.accent else c.cardBg)
+            .border(1.dp, if (active) c.accent else c.cardBorder, RoundedCornerShape(14.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    ) {
+        Text(label, color = if (active) Color.White else c.fgDim, fontSize = 12.sp)
     }
 }
 
@@ -300,5 +335,37 @@ private fun FavVideoList(vm: AppViewModel, folder: FavFolderItem) {
                 }
             }
         }
+    }
+}
+
+/**
+ * 登录态徽标。CSS：
+ *   .ls-pill{ display:inline-flex; align-items:center; gap:4px; font-size:11px; font-weight:500;
+ *             padding:2px 9px; border-radius:10px; color:fg-dim;
+ *             background:pill-bg; border:1px solid pill-border }
+ *   .ls-pill .ls-pill-dot{ width:6px; height:6px; border-radius:50%; background:fg-dim; opacity:.5 }
+ *   .ls-pill.on{ color:success; background:badge-done-bg; border-color:rgba(137,209,133,.3) }
+ */
+@Composable
+private fun LoginPill(label: String, on: Boolean) {
+    val c = AppTheme.colors
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (on) c.badgeDoneBg else c.pillBg)
+            .border(1.dp, if (on) c.success.copy(alpha = 0.3f) else c.pillBorder, RoundedCornerShape(10.dp))
+            .padding(horizontal = 9.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(6.dp).clip(CircleShape)
+                .background(if (on) c.success else c.fgDim.copy(alpha = 0.5f))
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            if (on) label else "$label 未登录",
+            color = if (on) c.success else c.fgDim,
+            fontSize = 11.sp, fontWeight = FontWeight.Medium,
+        )
     }
 }

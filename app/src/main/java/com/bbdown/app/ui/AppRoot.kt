@@ -98,7 +98,11 @@ private val NAV_BOTTOM = listOf(
  */
 @OptIn(ExperimentalAnimationApi::class)
 @Composable
-fun AppRoot(vm: AppViewModel, onRequestAllFilesAccess: () -> Unit = {}) {
+fun AppRoot(
+    vm: AppViewModel,
+    onRequestAllFilesAccess: () -> Unit = {},
+    onRequestBatteryExempt: () -> Unit = {},
+) {
     val c = AppTheme.colors
     // 原版 JS: const narrow = window.innerWidth < 768 → layout-narrow
     val narrow = LocalConfiguration.current.screenWidthDp < Spec.Layout.narrowBreakpoint
@@ -149,7 +153,7 @@ fun AppRoot(vm: AppViewModel, onRequestAllFilesAccess: () -> Unit = {}) {
                                 View.AddTask -> AddTaskScreen(vm)
                                 View.Search -> SearchScreen(vm)
                                 View.Account -> AccountScreen(vm)
-                                View.Settings -> SettingsScreen(vm, onRequestAllFilesAccess)
+                                View.Settings -> SettingsScreen(vm, onRequestAllFilesAccess, onRequestBatteryExempt)
                                 View.Help -> HelpScreen(vm)
                             }
                         }

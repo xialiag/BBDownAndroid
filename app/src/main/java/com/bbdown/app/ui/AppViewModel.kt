@@ -181,6 +181,12 @@ class AppViewModel : ViewModel() {
         refreshLogin()
         loadAllSettings()
         startPolling()
+        // 权限状态由 Activity 提供（写入探测判定），此处刷新一次
+        storageGranted = (context as? com.bbdown.app.MainActivity)?.hasStorageAccess() ?: false
+    }
+
+    fun refreshStorageGranted(activity: com.bbdown.app.MainActivity) {
+        storageGranted = activity.hasStorageAccess()
     }
 
     // ==================== 导航 ====================
@@ -243,6 +249,9 @@ class AppViewModel : ViewModel() {
 
     /** 请求公共存储写入权（跳系统授权页），返回后由 Activity 重建时重新判定 */
     var needsStorageGrant by mutableStateOf(false)
+
+    /** 是否已获得「所有文件访问」权限（写入探测判定，见 MainActivity.resolveOutputDir） */
+    var storageGranted by mutableStateOf(false)
 
     fun requestStorageAccess() {
         needsStorageGrant = true
