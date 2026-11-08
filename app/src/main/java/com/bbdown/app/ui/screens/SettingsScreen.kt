@@ -40,8 +40,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bbdown.app.ui.AppViewModel
-import com.bbdown.app.ui.components.AppButton
-import com.bbdown.app.ui.components.ButtonKind
 import com.bbdown.app.ui.components.Pill
 import com.bbdown.app.ui.components.SectionTitle
 import com.bbdown.app.ui.style.Style
@@ -216,8 +214,8 @@ fun SettingsScreen(
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
-            AppButton(if (showDebug) "收起日志" else "查看日志", { showDebug = !showDebug }, fontSize = 11)
-            if (showDebug) AppButton("清空", { vm.clearDebugLogs() }, kind = ButtonKind.Danger, fontSize = 11)
+            Style.Button(if (showDebug) "收起日志" else "查看日志", { showDebug = !showDebug }, fontSize = 11.sp)
+            if (showDebug) Style.Button("清空", { vm.clearDebugLogs() }, kind = Style.Kind.Danger, fontSize = 11.sp)
         }
 
         AnimatedVisibility(

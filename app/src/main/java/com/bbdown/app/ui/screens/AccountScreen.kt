@@ -42,8 +42,6 @@ import androidx.compose.ui.unit.sp
 import com.bbdown.app.ui.AppViewModel
 import com.bbdown.app.ui.FavFolderItem
 import com.bbdown.app.ui.UpperItem
-import com.bbdown.app.ui.components.AppButton
-import com.bbdown.app.ui.components.ButtonKind
 import com.bbdown.app.ui.components.EmptyState
 import com.bbdown.app.ui.components.ErrorRow
 import com.bbdown.app.ui.components.LoadingRow
@@ -135,13 +133,13 @@ fun AccountScreen(vm: AppViewModel) {
                             }
                             if (vm.webLogin || vm.tvLogin) {
                                 Spacer(Modifier.height(12.dp))
-                                AppButton("退出登录", { vm.logout(true) }, kind = ButtonKind.Danger, fontSize = 11)
+                                Style.Button("退出登录", { vm.logout(true) }, kind = Style.Kind.Danger, fontSize = 11.sp)
                             } else {
                                 Spacer(Modifier.height(12.dp))
                                 Text("网页版登录已失效，请到 B站 App 重新扫码后回来刷新",
                                     color = c.warn, fontSize = 11.sp)
                                 Spacer(Modifier.height(8.dp))
-                                AppButton("刷新登录态", { vm.refreshLogin() }, kind = ButtonKind.Primary, fontSize = 11)
+                                Style.Button("刷新登录态", { vm.refreshLogin() }, kind = Style.Kind.Primary, fontSize = 11.sp)
                             }
                         }
                     }
@@ -188,10 +186,10 @@ fun AccountScreen(vm: AppViewModel) {
                         item {
                             Spacer(Modifier.height(6.dp))
                             if (vm.followings.hasMore) {
-                                AppButton(
+                                Style.Button(
                                     "加载更多 (${vm.followings.items.size}/${vm.followings.total})",
                                     { vm.loadFollowings(vm.followings.page + 1, false) },
-                                    modifier = Modifier.fillMaxWidth(), fontSize = 11,
+                                    modifier = Modifier.fillMaxWidth(), fontSize = 11.sp,
                                     enabled = !vm.followings.loading,
                                 )
                             } else if (vm.followings.total > 0) {
@@ -317,7 +315,7 @@ private fun FavVideoList(vm: AppViewModel, folder: FavFolderItem) {
     val state = vm.favList
     Column(Modifier.fillMaxSize().page()) {
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            AppButton("← 返回", { vm.backFromFavFolder() }, kind = ButtonKind.Ghost, fontSize = 11)
+            Style.Button("← 返回", { vm.backFromFavFolder() }, kind = Style.Kind.Ghost, fontSize = 11.sp)
             Spacer(Modifier.width(8.dp))
             Text(folder.title, color = c.fgBright, fontSize = 13.sp, fontWeight = FontWeight.Medium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)

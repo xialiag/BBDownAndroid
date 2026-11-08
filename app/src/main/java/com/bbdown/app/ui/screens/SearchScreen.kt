@@ -50,8 +50,6 @@ import coil.compose.AsyncImage
 import com.bbdown.app.ui.AppViewModel
 import com.bbdown.app.ui.UpperItem
 import com.bbdown.app.ui.VideoItem
-import com.bbdown.app.ui.components.AppButton
-import com.bbdown.app.ui.components.ButtonKind
 import com.bbdown.app.ui.components.EmptyState
 import com.bbdown.app.ui.components.ErrorRow
 import com.bbdown.app.ui.components.LoadingRow
@@ -247,7 +245,7 @@ private fun UpperVideoList(vm: AppViewModel, upper: UpperItem) {
     Column(Modifier.fillMaxSize().page()) {
         // 顶部返回栏
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            AppButton("← 返回", { vm.backFromUpper() }, kind = ButtonKind.Ghost, fontSize = 11)
+            Style.Button("← 返回", { vm.backFromUpper() }, kind = Style.Kind.Ghost, fontSize = 11.sp)
             Spacer(Modifier.width(8.dp))
             Text(upper.uname + " 的投稿", color = c.fgBright, fontSize = 13.sp,
                 fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)

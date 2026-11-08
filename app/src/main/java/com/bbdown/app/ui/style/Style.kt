@@ -241,6 +241,33 @@ object Style {
         }
     }
 
+    /**
+     * 独立胶囊项（非分组的场景，如文件类型标签）。
+     * CSS `.pill-group button{ padding:6px 14px; font-size:12px; border-radius:7px }`
+     */
+    @Composable
+    fun Pill(
+        text: String,
+        selected: Boolean,
+        onClick: () -> Unit,
+        modifier: Modifier = Modifier,
+    ) {
+        val c = AppTheme.colors
+        val bg by animateColorAsState(if (selected) c.accentBtn else c.pillBg, label = "pillBg2")
+        val fg by animateColorAsState(if (selected) Color.White else c.fgDim, label = "pillFg2")
+        Box(
+            modifier
+                .clip(RoundedCornerShape(7.dp))
+                .background(bg)
+                .border(1.dp, if (selected) Color.Transparent else c.pillBorder, RoundedCornerShape(7.dp))
+                .clickable { onClick() }
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+        ) {
+            Text(text, color = fg, fontSize = 12.sp, maxLines = 1,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+        }
+    }
+
     // ==================== 卡片 ====================
 
     /** `.vc-item{ gap:12px; padding:10px; border-radius:10px; background:card-bg; border:1px solid card-border }` */
