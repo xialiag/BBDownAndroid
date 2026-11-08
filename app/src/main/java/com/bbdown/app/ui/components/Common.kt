@@ -51,6 +51,11 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -341,4 +346,34 @@ fun cardScaleIn(visible: Boolean): Float {
         label = "cardScale",
     )
     return v
+}
+
+/**
+ * 原版 BBDown logo（index.html .logo / app.js .logo-big 内联 SVG，两处同款）：
+ * viewBox 0 0 24 24：#FAD4E0 圆角底(rx5) + 白色下载箭头 path + 白色底条(rx0.5)。
+ */
+@Composable
+fun BBDownLogo(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val u = size.width / 24f
+        drawRoundRect(
+            Color(0xFFFAD4E0),
+            Offset(2 * u, 2 * u),
+            Size(20 * u, 20 * u),
+            CornerRadius(5 * u, 5 * u),
+        )
+        val arrow = Path().apply {
+            moveTo(11 * u, 7 * u); lineTo(13 * u, 7 * u); lineTo(13 * u, 12 * u)
+            lineTo(14.5f * u, 10.5f * u); lineTo(16 * u, 12 * u); lineTo(12 * u, 16 * u)
+            lineTo(8 * u, 12 * u); lineTo(9.5f * u, 10.5f * u); lineTo(11 * u, 12 * u)
+            close()
+        }
+        drawPath(arrow, Color.White)
+        drawRoundRect(
+            Color.White,
+            Offset(7.5f * u, 16.8f * u),
+            Size(9 * u, 2 * u),
+            CornerRadius(0.5f * u, 0.5f * u),
+        )
+    }
 }

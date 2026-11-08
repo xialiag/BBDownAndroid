@@ -14,7 +14,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.with
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,9 +42,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -59,6 +55,7 @@ import coil.compose.AsyncImage
 import com.bbdown.app.core.DownloadTask
 import com.bbdown.app.ui.AppViewModel
 import com.bbdown.app.ui.components.EmptyState
+import com.bbdown.app.ui.components.BBDownLogo
 import com.bbdown.app.ui.style.Style
 import com.bbdown.app.ui.style.page
 import com.bbdown.app.ui.theme.AppTheme
@@ -367,28 +364,9 @@ private fun EmptyHero() {
         ),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // 原版内联 SVG：viewBox 0 0 24 24
-        Canvas(Modifier.size(Spec.WelcomeHero.logoSize)) {
-            val u = size.width / 24f
-            drawRoundRect(
-                Color(0xFFFAD4E0),
-                Offset(2 * u, 2 * u),
-                Size(20 * u, 20 * u),
-                CornerRadius(5 * u, 5 * u),
-            )
-            val arrow = Path().apply {
-                moveTo(11 * u, 7 * u); lineTo(13 * u, 7 * u); lineTo(13 * u, 12 * u)
-                lineTo(14.5f * u, 10.5f * u); lineTo(16 * u, 12 * u); lineTo(12 * u, 16 * u)
-                lineTo(8 * u, 12 * u); lineTo(9.5f * u, 10.5f * u); lineTo(11 * u, 12 * u)
-                close()
-            }
-            drawPath(arrow, Color.White)
-            drawRoundRect(
-                Color.White,
-                Offset(7.5f * u, 16.8f * u),
-                Size(9 * u, 2 * u),
-                CornerRadius(0.5f * u, 0.5f * u),
-            )
+        // .logo-big 容器 64px，内联 SVG 实际 56×56（居中）
+        Box(Modifier.size(Spec.WelcomeHero.logoSize), contentAlignment = Alignment.Center) {
+            BBDownLogo(Modifier.size(Spec.WelcomeHero.logoSvgSize))
         }
         Spacer(Modifier.height(Spec.WelcomeHero.logoMarginBottom))
         Text("BBDown", color = c.fgBright, fontSize = Spec.WelcomeHero.h1Size,

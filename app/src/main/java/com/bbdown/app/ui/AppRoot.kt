@@ -65,6 +65,7 @@ import com.bbdown.app.core.DownloadTask
 import com.bbdown.app.ui.icons.BBIcons
 import com.bbdown.app.ui.components.ActivityIconButton
 import com.bbdown.app.ui.components.AppToast
+import com.bbdown.app.ui.components.BBDownLogo
 import com.bbdown.app.ui.components.SmoothProgressBar
 import com.bbdown.app.ui.screens.AccountScreen
 import com.bbdown.app.ui.screens.AddTaskScreen
@@ -196,16 +197,9 @@ private fun TitleBar(vm: AppViewModel) {
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // .logo{ width:24px; height:24px } —— 原版内联 SVG：粉底圆角 + 白色下载箭头
-        Box(
-            Modifier.size(Spec.Layout.titleLogo).clip(RoundedCornerShape(6.dp))
-                .background(Color(0xFFFAD4E0)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                Modifier.size(11.dp).clip(RoundedCornerShape(2.dp)).background(c.accent),
-                contentAlignment = Alignment.Center,
-            ) { Text("↓", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold) }
+        // .logo{ width:24px } 容器，内联 SVG 实际 22×22（与 hero .logo-big 同款图）
+        Box(Modifier.size(Spec.Layout.titleLogo), contentAlignment = Alignment.Center) {
+            BBDownLogo(Modifier.size(Spec.Layout.titleLogoSvg))
         }
         Spacer(Modifier.width(8.dp))
         // .title-text{ font-size:12px; letter-spacing:.3px; color:var(--fg-bright); font-weight:500 }

@@ -136,7 +136,8 @@ object Spec {
         val padTop = 32.dp
         val padH = 16.dp
         val padBottom = 24.dp
-        val logoSize = 64.dp
+        val logoSize = 64.dp      // .logo-big 容器 64px
+        val logoSvgSize = 56.dp   // 内联 SVG 实际 width/height=56
         val logoMarginBottom = 14.dp
         val h1Size = 26.sp
         // 原版 CSS 写 font-weight:200，但 Android 系统字体无 200 字重，浏览器实际回退到常规(400)。
@@ -161,7 +162,8 @@ object Spec {
         val statusbarGap = 14.dp
         val sidebarWidthNarrow = 220.dp
         val sidebarWidthWide = 240.dp
-        val titleLogo = 24.dp
+        val titleLogo = 24.dp      // .logo 容器 24px
+        val titleLogoSvg = 22.dp   // 内联 SVG 实际 width/height=22
         val titleFontSize = 12.sp
         val titleLetterSpacing = 0.3.sp
         val narrowBreakpoint = 768
