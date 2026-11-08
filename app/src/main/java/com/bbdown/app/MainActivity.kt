@@ -99,9 +99,9 @@ class MainActivity : AppCompatActivity() {
         NativeCrashDetector.init(this)
 
         WindowCompat.setDecorFitsSystemWindows(window, true)
-        // 状态栏：原版是深色（与标题栏同色 #2e2e32），不是粉色。
-        // 粉色只用于底部 #statusbar。之前误设粉色导致顶部出现大色块。
-        window.statusBarColor = Color.parseColor("#2e2e32")
+        // 状态栏：真机原版是粉色 #FB7299（与底部 #statusbar 同色）。
+        // 之前误改成深色 #2e2e32，属错误修正，现按真机截图还原。
+        window.statusBarColor = Color.parseColor("#FB7299")
         // 导航栏透明并延伸到内容下方（原版 WebView viewport-fit=cover 的效果）
         // 导航栏跟随主题深色（原版 WebView 由页面背景自然延伸）
         window.navigationBarColor = Color.parseColor("#1a1a1e")

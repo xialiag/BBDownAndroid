@@ -195,12 +195,24 @@ fun SettingsScreen(
             onSelect = { vm.saveSetting("downloadMode", MODE_LABELS[it].first) },
         )
 
-        // 批量清晰度（原版下拉：自动 / 固定 8K / 4K / 1080P）
+        // 批量清晰度（原版下拉 + 下方详细说明）
         FieldLabel("批量清晰度")
         Style.SelectBox(
-            options = listOf("自动（每视频取最高）", "8K", "4K", "1080P", "720P"),
+            options = listOf(
+                "自动（每视频取最高，含8K/杜比视界）",
+                "8K 超高清", "杜比视界", "HDR 真彩", "4K 超清",
+                "1080P 高帧率", "1080P 高码率", "1080P 高清",
+                "720P 高帧率", "720P 高清", "480P 清晰", "360P 流畅",
+            ),
             selectedIndex = 0,
             onSelect = { },
+        )
+        // 原版说明：批量/合集下载的清晰度偏好（三行灰字 10.5px）
+        Text(
+            "批量/合集下载的清晰度偏好：自动=每个视频独立取最高可用（含 8K/杜比视界，不区分编码）；" +
+                "固定值=有则用，没有自动回退该视频最高可用",
+            color = c.fgDim, fontSize = 10.5.sp, lineHeight = 15.sp,
+            modifier = Modifier.padding(top = 5.dp, bottom = 12.dp),
         )
 
         // ---------- 编码优先级 ----------

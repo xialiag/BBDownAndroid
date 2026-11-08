@@ -65,11 +65,17 @@ object Style {
 
     // ==================== 页面骨架（.view） ====================
 
-    /** `.view h1{ font-size:20px; font-weight:300; color:var(--fg-bright); margin:0 0 4px }` */
+    /**
+     * `.view h1{ font-size:20px; font-weight:300; color:var(--fg-bright); margin:0 0 4px }`
+     *
+     * 字重说明：CSS 300 在 WebView 里由系统字体渲染（真机观感是常规偏细）；
+     * Compose 的 FontWeight.Light 在同字号下明显更细，与真机原版并排对比偏瘦，
+     * 故用 Normal 才与真机观感一致（此项按真机截图校准，非按 CSS 字面值）。
+     */
     @Composable
     fun H1(text: String, modifier: Modifier = Modifier) {
         val c = AppTheme.colors
-        Text(text, color = c.fgBright, fontSize = 20.sp, fontWeight = FontWeight.Light,
+        Text(text, color = c.fgBright, fontSize = 20.sp, fontWeight = FontWeight.Normal,
             modifier = modifier.padding(bottom = 4.dp))
     }
 
