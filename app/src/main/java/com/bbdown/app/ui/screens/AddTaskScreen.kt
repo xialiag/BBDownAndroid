@@ -28,6 +28,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -82,6 +83,8 @@ fun AddTaskScreen(vm: AppViewModel) {
     var keyword by remember { mutableStateOf(vm.addTaskInput) }
     var advanced by remember { mutableStateOf(false) }
     var showCollection by remember { mutableStateOf(false) }
+    // 换视频（videoInfo 变化）时复位合集面板，避免上一个视频的展开状态残留
+    LaunchedEffect(vm.videoInfo?.bvid) { showCollection = false }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).page(),

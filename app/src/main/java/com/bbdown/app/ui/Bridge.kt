@@ -87,7 +87,9 @@ internal fun bridgeCheckLogin(): LoginSnapshot = runCatching {
     val uname = p.getString("web_uname", "")?.ifEmpty { p.getString("tv_uname", "") ?: "" } ?: ""
     val mid = p.getString("web_mid", "")?.ifEmpty { p.getString("tv_mid", "") ?: "" } ?: ""
     val face = p.getString("web_face", "")?.ifEmpty { p.getString("tv_face", "") ?: "" } ?: ""
-    LoginSnapshot(webOk, tvOk, uname, mid, face)
+    // 大会员：web 优先，其次 tv
+    val isVip = p.getBoolean("web_isVip", false) || p.getBoolean("tv_isVip", false)
+    LoginSnapshot(webOk, tvOk, uname, mid, face, isVip)
 }.getOrDefault(LoginSnapshot(false, false, "", "", ""))
 
 internal fun bridgeLogout(all: Boolean) = runCatching {
@@ -128,13 +130,17 @@ internal fun bridgeSaveLogin(cookie: String, accessToken: String, mode: String) 
         Http.cookie = cookie
         if (accessToken.isNotEmpty()) Http.tvToken = accessToken
         com.bbdown.app.TaskManager.setCookie(cookie)
+        // 注意：TV 登录后 cookie 是 TV 端凭证，nav 接口需 web cookie 才能返回用户信息，
+        // 因此这里单独用该 cookie 请求 nav；若拿不到（isLogin=false）则保留已有值不覆盖。
         runCatching {
             val nav = org.json.JSONObject(Http.get("https://api.bilibili.com/x/web-interface/nav"))
-            val d = nav.getJSONObject("data")
-            e.putString("tv_mid", d.optString("mid"))
-            e.putString("tv_uname", d.optString("uname"))
-            e.putString("tv_face", d.optString("face"))
-            e.putBoolean("tv_isVip", d.optInt("vipStatus") == 1)
+            val d = nav.optJSONObject("data")
+            if (d != null && d.optBoolean("isLogin", false)) {
+                e.putString("tv_mid", d.optString("mid"))
+                e.putString("tv_uname", d.optString("uname"))
+                e.putString("tv_face", d.optString("face"))
+                e.putBoolean("tv_isVip", d.optInt("vipStatus") == 1)
+            }
         }
     }
     e.commit()

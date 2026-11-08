@@ -117,12 +117,31 @@ fun AccountScreen(vm: AppViewModel) {
                                 Avatar(vm.userFace, vm.userName, 46.dp)
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(
-                                        vm.userName.ifEmpty { if (vm.webLogin || vm.tvLogin) "已登录" else "未登录" },
-                                        color = c.fgBright, fontSize = 15.sp, fontWeight = FontWeight.Medium,
-                                    )
+                                    // .uc-name-row{ display:flex; align-items:center; gap:6px }
+                                    Row(verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            vm.userName.ifEmpty { if (vm.webLogin || vm.tvLogin) "已登录" else "未登录" },
+                                            color = c.fgBright, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                                        )
+                                        // .uc-vip{ font-size:10px; padding:2px 8px; radius:4px;
+                                        //          background:#FB7299; color:#fff; font-weight:600 }
+                                        if (vm.userIsVip) {
+                                            Text(
+                                                "大会员",
+                                                color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(4.dp))
+                                                    .background(Color(0xFFFB7299))
+                                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                    }
+                                    // .uc-mid{ font-size:11.5px; color:fg-dim; margin-top:3px; font-family:mono }
                                     if (vm.userId.isNotEmpty()) {
-                                        Text("UID: ${vm.userId}", color = c.fgDim, fontSize = 11.5.sp, fontFamily = com.bbdown.app.ui.theme.MonoFamily)
+                                        Text("UID: ${vm.userId}", color = c.fgDim, fontSize = 11.5.sp,
+                                            fontFamily = com.bbdown.app.ui.theme.MonoFamily,
+                                            modifier = Modifier.padding(top = 3.dp, bottom = 2.dp))
                                     }
                                     Spacer(Modifier.height(6.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

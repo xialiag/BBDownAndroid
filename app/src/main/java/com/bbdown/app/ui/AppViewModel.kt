@@ -162,6 +162,9 @@ class AppViewModel : ViewModel() {
         private set
     var userFace by mutableStateOf("")
         private set
+    /** 大会员（原版 uc-vip 徽标） */
+    var userIsVip by mutableStateOf(false)
+        private set
 
     // ==================== 设置 ====================
     val settings = mutableStateMapOf<String, String>()
@@ -317,6 +320,7 @@ class AppViewModel : ViewModel() {
         userName = info.uname
         userId = info.mid
         userFace = info.face
+        userIsVip = info.isVip
     }
 
     fun logout(all: Boolean = true) = viewModelScope.launch {
@@ -1026,4 +1030,5 @@ data class LoginSnapshot(
     val uname: String,
     val mid: String,
     val face: String,
+    val isVip: Boolean = false,
 )
