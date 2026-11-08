@@ -18,11 +18,14 @@ internal val appPrefs: android.content.SharedPreferences
     get() = BBDownApp.instance.getSharedPreferences("bbdown_settings", Context.MODE_PRIVATE)
 
 /** 进程级 Context 持有者（Application 里赋值） */
-class BBDownApp : android.app.Application() {
+class BBDownApp : android.app.Application(), coil.ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         instance = this
     }
+
+    /** 全局图片加载器：内存 20% + 磁盘 64MB，忽略 no-cache 头（B站图片带该头会导致永不命中缓存） */
+    override fun newImageLoader(): coil.ImageLoader = BBDownImageLoaderFactory().newImageLoader()
     companion object {
         lateinit var instance: BBDownApp
             private set

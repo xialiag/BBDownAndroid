@@ -138,44 +138,51 @@ fun SettingsScreen(
         Style.Input(value = outDirDraft, onValueChange = { outDirDraft = it; vm.saveSetting("output_dir", it) },
             placeholder = "应用私有目录")
         Spacer(Modifier.height(6.dp))
+        // 原版提示是两行（…Android 11+ 可直接写入）<br>如需保存到公共目录(如 Movies/)…
         Text(
-            "默认使用应用私有存储（无需权限）。如需保存到公共目录（如 Movies），需授予「所有文件访问权限」",
-            color = c.fgDim, fontSize = 11.sp, lineHeight = 15.sp,
+            "默认使用应用私有存储（无需权限，Android 11+ 可直接写入）\n" +
+                "如需保存到公共目录(如 Movies/)，需授予「所有文件访问权限」",
+            color = c.fgDim, fontSize = 10.5.sp, lineHeight = 16.sp,
+            modifier = Modifier.padding(top = 5.dp),
         )
-        Spacer(Modifier.height(10.dp))
-        // 权限行：左侧状态 + 右侧授权按钮（原版 .opt-item 结构）
+        Spacer(Modifier.height(14.dp))
+
+        // ---------- 文件访问权限（原版 .form-row：field-label 在卡外，卡内=状态+授予按钮）----------
+        FieldLabel("文件访问权限")
         Row(
             Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(c.cardBg).border(1.dp, c.cardBorder, RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(8.dp))
+                .background(c.cardBg).border(1.dp, c.cardBorder, RoundedCornerShape(8.dp))
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
-                Text("文件访问权限", color = c.fg, fontSize = 13.sp)
-                Text(
-                    if (vm.storageGranted) "已授权，可写入公共目录" else "检查失败（未授权，使用私有目录）",
-                    color = if (vm.storageGranted) c.success else c.error,
-                    fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-            Style.Button("授予权限", onRequestAllFilesAccess, kind = Style.Kind.Secondary, fontSize = 12.sp)
+            // 原版 checkStoragePermissionStatus 三态文案
+            Text(
+                if (vm.storageGranted) "已授权（可写入公共目录）" else "未授权（仅可写入应用私有目录）",
+                color = if (vm.storageGranted) c.success else c.fgDim,
+                fontSize = 12.sp, modifier = Modifier.weight(1f),
+            )
+            Style.Button("授予权限", onRequestAllFilesAccess, kind = Style.Kind.Secondary,
+                fontSize = 11.sp)
         }
-        Spacer(Modifier.height(10.dp))
-        // 电池优化行（原版 .opt-item）
+        Spacer(Modifier.height(14.dp))
+
+        // ---------- 电池优化（同上结构；文案来自 refreshBatteryStatus）----------
+        FieldLabel("电池优化")
         Row(
             Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(c.cardBg).border(1.dp, c.cardBorder, RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(8.dp))
+                .background(c.cardBg).border(1.dp, c.cardBorder, RoundedCornerShape(8.dp))
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
-                Text("电池优化", color = c.fg, fontSize = 13.sp)
-                Text("已加入白名单，后台下载不被杀", color = c.fgDim, fontSize = 11.sp,
-                    modifier = Modifier.padding(top = 2.dp))
-            }
-            Style.Button("打开设置", onRequestBatteryExempt, kind = Style.Kind.Secondary, fontSize = 12.sp)
+            Text(
+                if (vm.batteryExempt) "已豁免，后台下载不受系统限制" else "未豁免，后台下载可能被系统杀死",
+                color = if (vm.batteryExempt) c.success else c.fgDim,
+                fontSize = 12.sp, modifier = Modifier.weight(1f),
+            )
+            Style.Button("授予权限", onRequestBatteryExempt, kind = Style.Kind.Secondary,
+                fontSize = 11.sp)
         }
         Spacer(Modifier.height(14.dp))
 
@@ -272,7 +279,8 @@ fun SettingsScreen(
             "check_update" to "检查更新",
         ).forEach { (key, label) ->
             // .switch-row：真开关滑块，不是"开/关"文字胶囊
-            Style.SwitchRow(
+            // 原版高级默认值组用 .opt-item 复选框（不是滑块）
+            Style.CheckRow(
                 label = label,
                 checked = vm.settings[key] == "true",
                 onCheckedChange = { vm.saveSetting(key, if (it) "true" else "false") },

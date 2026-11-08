@@ -168,12 +168,16 @@ class MainActivity : AppCompatActivity() {
                 appViewModel = vm
                 vm.attach(applicationContext)
             }
+            // 首次组合判定一次；从系统授权页返回时由 onResume 刷新
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                vm.updatePermissions(hasStorageAccess(), isBatteryExempt())
+            }
             BBDownTheme(darkTheme = vm.darkTheme) {
                 Surface(Modifier.fillMaxSize(), color = AppTheme.colors.bg) {
                     AppRoot(
                         vm,
                         onRequestAllFilesAccess = { openAllFilesAccessSettings() },
-                        onRequestBatteryExempt = { openBatterySettings() },
+                        onRequestBatteryExempt = { requestBatteryExemptNow() },
                     )
                 }
             }
@@ -249,6 +253,25 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         } catch (_: Exception) {
             try { startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (_: Exception) {}
+        }
+    }
+
+    /** 是否已在电池优化白名单（对应原版 getBatteryExemptStatus） */
+    fun isBatteryExempt(): Boolean = try {
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+            (getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName)
+    } catch (_: Exception) { false }
+
+    /** 设置页「授予权限」按钮：直接拉起系统忽略电池优化对话框（原版 requestBatteryExempt 行为） */
+    fun requestBatteryExemptNow() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        try {
+            startActivity(
+                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                    .setData(android.net.Uri.parse("package:$packageName"))
+            )
+        } catch (_: Exception) {
+            openBatterySettings()
         }
     }
 
@@ -388,6 +411,12 @@ class MainActivity : AppCompatActivity() {
                 android.util.Log.w("MainActivity", "存储权限被拒绝，将使用应用私有目录")
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 从系统授权页（存储/电池）返回后刷新状态，等价原版 pageshow 后 refresh*Status
+        appViewModel?.updatePermissions(hasStorageAccess(), isBatteryExempt())
     }
 
     override fun onPause() {

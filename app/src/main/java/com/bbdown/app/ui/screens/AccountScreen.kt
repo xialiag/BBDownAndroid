@@ -29,6 +29,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,11 +69,20 @@ fun AccountScreen(vm: AppViewModel) {
     val anyLogin = vm.webLogin || vm.tvLogin
 
     // 原版三视图：未登录 → 二维码；已登录 → 主视图；manage → 授权管理
+    // 注意：Composable 内不能写 return（非局部返回会破坏 Compose slot table 导致
+    // ArrayIndexOutOfBoundsException at Stack.pop）。这里用 when 表达式作分支。
     when {
-        vm.loginView == "manage" && anyLogin -> { AuthManageView(vm); return }
-        !anyLogin -> { LoginView(vm); return }
+        vm.loginView == "manage" && anyLogin -> AuthManageView(vm)
+        !anyLogin -> LoginView(vm)
+        else -> AccountMainContent(vm)
     }
+}
 
+/** 已登录主视图（原 renderAccount 的 main 分支） */
+@OptIn(ExperimentalAnimationApi::class)
+@Composable
+private fun AccountMainContent(vm: AppViewModel) {
+    val c = AppTheme.colors
     // 首次进入账号页拉取一次数据（沿用 WebView 版的"进入即加载"语义）
     LaunchedEffect(vm.userId) {
         if (vm.userId.isNotEmpty()) {
@@ -196,10 +207,10 @@ fun AccountScreen(vm: AppViewModel) {
                 when {
                     vm.followings.loading && vm.followings.items.isEmpty() -> item { LoadingRow("加载关注列表…") }
                     vm.followings.error != null && vm.followings.items.isEmpty() ->
-                        item { ErrorRow(vm.followings.error!!, { vm.loadFollowings(1, true) }) }
+                        item { vm.followings.error?.let { e -> ErrorRow(e, { vm.loadFollowings(1, true, force = true) }) } }
                     vm.followings.items.isEmpty() -> item { Text("暂无关注", color = c.fgDim, fontSize = 11.5.sp, modifier = Modifier.padding(vertical = 8.dp)) }
                     else -> {
-                        itemsIndexed(vm.followings.items, key = { _, u -> "f" + u.mid }) { i, u ->
+                        itemsIndexed(vm.followings.items, key = { i, u -> "f${u.mid}@$i" }) { i, u ->
                             StaggeredItem(i) { FollowItem(u) { vm.openUpper(u); vm.navigate(com.bbdown.app.ui.View.Search) } }
                         }
                         item {
@@ -224,7 +235,7 @@ fun AccountScreen(vm: AppViewModel) {
                 when {
                     vm.favFoldersLoading && vm.favFolders.isEmpty() -> item { LoadingRow("加载收藏夹…") }
                     vm.favFoldersError != null && vm.favFolders.isEmpty() ->
-                        item { ErrorRow(vm.favFoldersError!!, { vm.loadFavFolders() }) }
+                        item { vm.favFoldersError?.let { e -> ErrorRow(e, { vm.loadFavFolders(true) }) } }
                     vm.favFolders.isEmpty() -> item { Text("暂无收藏夹", color = c.fgDim, fontSize = 11.5.sp, modifier = Modifier.padding(vertical = 8.dp)) }
                     else -> item {
                         // CSS .fav-folder-grid{ display:grid; grid-template-columns:1fr 1fr; gap:8px }
@@ -362,11 +373,11 @@ private fun FavVideoList(vm: AppViewModel, folder: FavFolderItem) {
         }
         when {
             state.loading && state.items.isEmpty() -> LoadingRow("加载收藏夹视频…")
-            state.error != null && state.items.isEmpty() -> ErrorRow(state.error, { vm.loadFavList(1) })
+            state.error != null && state.items.isEmpty() -> ErrorRow(state.error, { vm.loadFavList(1, force = true) })
             state.items.isEmpty() -> EmptyState("该收藏夹暂无视频")
             else -> {
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    itemsIndexed(state.items, key = { _, v -> v.bvid + v.title }) { i, v ->
+                    itemsIndexed(state.items, key = { i, v -> "${v.bvid}@${v.title}@$i" }) { i, v ->
                         StaggeredItem(i) { VideoCard(v) { vm.navigateToAddTaskWith(v.bvid) } }
                     }
                     item {
@@ -456,10 +467,24 @@ private fun LoginView(vm: AppViewModel) {
                 contentAlignment = Alignment.Center,
             ) {
                 if (vm.qrImage.isNotEmpty()) {
-                    AsyncImage(
-                        model = vm.qrImage, contentDescription = "登录二维码",
-                        modifier = Modifier.fillMaxSize().padding(8.dp),
-                    )
+                    // base64 data URL 在 Coil 里兼容性差（会渲染成白框），
+                    // 直接解码成 Bitmap 显示最可靠。
+                    val bmp = remember(vm.qrImage) {
+                        runCatching {
+                            val b64 = vm.qrImage.substringAfter("base64,", vm.qrImage)
+                            val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+                            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                        }.getOrNull()
+                    }
+                    if (bmp != null) {
+                        androidx.compose.foundation.Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = "登录二维码",
+                            modifier = Modifier.fillMaxSize().padding(8.dp),
+                        )
+                    } else {
+                        Text("二维码解码失败", color = Color(0xFF666666), fontSize = 12.sp)
+                    }
                 } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         CircularProgressIndicator(color = c.accent, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)

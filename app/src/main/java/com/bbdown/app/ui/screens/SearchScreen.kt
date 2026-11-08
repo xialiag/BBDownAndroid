@@ -92,70 +92,84 @@ fun SearchScreen(vm: AppViewModel) {
         } else {
             Column(Modifier.fillMaxSize().page()) {
                 Style.H1("搜索")
-                // 原版：未登录时显示引导（.detail-empty 空状态 + 去登录按钮）
+                // 原版：未登录时显示引导；已登录显示搜索表单与结果。
+                // 关键：Composable 内绝不能写 return / return@label（非局部返回会破坏
+                // Compose slot table，运行时抛 ArrayIndexOutOfBoundsException at Stack.pop，
+                // 这正是"点搜索崩溃"的根因）。这里改用 if-else 分支。
                 if (!vm.webLogin && !vm.tvLogin) {
-                    Column(
-                        Modifier.fillMaxWidth().padding(top = 60.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Icon(
-                            BBIcons.Account, contentDescription = null,
-                            tint = c.fgDim.copy(alpha = 0.4f),
-                            modifier = Modifier.size(48.dp),
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Text("搜索功能需要登录B站账号", color = c.fg, fontSize = 14.sp)
-                        Spacer(Modifier.height(4.dp))
-                        Text("登录后可搜索UP主和视频，并直接下载", color = c.fgDim, fontSize = 12.sp)
-                        Spacer(Modifier.height(16.dp))
-                        Style.Button("去登录", { vm.navigate(com.bbdown.app.ui.View.Account) },
-                            kind = Style.Kind.Primary)
-                    }
-                    return@Column
-                }
-                Style.Lead("搜索B站UP主或视频，支持直接下载")
-
-                // .search-type-tabs：整体容器 + 内部按钮（选中项 accent 底白字）
-                Style.SegmentedTabs(
-                    options = listOf("UP主", "视频"),
-                    selected = vm.searchMode,
-                    onSelect = { vm.changeSearchMode(it) },
-                )
-
-                // 输入行：input + 「搜索」按钮等高
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Style.Input(
-                        value = keyword,
-                        onValueChange = { keyword = it },
-                        modifier = Modifier.weight(1f),
-                        placeholder = if (vm.searchMode == 0) "输入UP主名称…" else "输入视频关键词…",
-                        height = 44.dp,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Style.Button(
-                        "搜索", { vm.search(keyword) },
-                        kind = Style.Kind.Primary,
-                        enabled = !vm.searchLoading,
-                        height = 44.dp,
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-
-                Spacer(Modifier.height(8.dp))
-                AnimatedVisibility(visible = vm.searchLoading, enter = fadeIn(tween(150)), exit = fadeOut(tween(120))) {
-                    LoadingRow("搜索中…")
-                }
-                vm.searchError?.let { ErrorRow(it, { vm.search(keyword) }) }
-
-                if (!vm.searchLoading && vm.searchError == null) {
-                    if (vm.searchMode == 0) {
-                        UpperResultList(vm)
-                    } else {
-                        VideoResultList(vm)
-                    }
+                    LoginRequiredHint { vm.navigate(com.bbdown.app.ui.View.Account) }
+                } else {
+                    SearchForm(vm, keyword) { keyword = it }
                 }
             }
         }
+    }
+}
+
+/** 未登录引导（原版 .detail-empty 空状态） */
+@Composable
+private fun LoginRequiredHint(onGoLogin: () -> Unit) {
+    val c = AppTheme.colors
+    Column(
+        Modifier.fillMaxWidth().padding(top = 60.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            BBIcons.Account, contentDescription = null,
+            tint = c.fgDim.copy(alpha = 0.4f),
+            modifier = Modifier.size(48.dp),
+        )
+        Spacer(Modifier.height(12.dp))
+        Text("搜索功能需要登录B站账号", color = c.fg, fontSize = 14.sp)
+        Spacer(Modifier.height(4.dp))
+        Text("登录后可搜索UP主和视频，并直接下载", color = c.fgDim, fontSize = 12.sp)
+        Spacer(Modifier.height(16.dp))
+        Style.Button("去登录", onGoLogin, kind = Style.Kind.Primary)
+    }
+}
+
+/** 搜索表单 + 结果区 */
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.SearchForm(
+    vm: AppViewModel,
+    keyword: String,
+    onKeywordChange: (String) -> Unit,
+) {
+    Style.Lead("搜索B站UP主或视频，支持直接下载")
+
+    // .search-type-tabs：整体容器 + 内部按钮（选中项 accent 底白字）
+    Style.SegmentedTabs(
+        options = listOf("UP主", "视频"),
+        selected = vm.searchMode,
+        onSelect = { vm.changeSearchMode(it) },
+    )
+
+    // 输入行：input + 「搜索」按钮等高
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Style.Input(
+            value = keyword,
+            onValueChange = onKeywordChange,
+            modifier = Modifier.weight(1f),
+            placeholder = if (vm.searchMode == 0) "输入UP主名称…" else "输入视频关键词…",
+            height = 44.dp,
+        )
+        Spacer(Modifier.width(8.dp))
+        Style.Button(
+            "搜索", { vm.search(keyword) },
+            kind = Style.Kind.Primary,
+            enabled = !vm.searchLoading,
+            height = 44.dp,
+        )
+    }
+    Spacer(Modifier.height(10.dp))
+
+    AnimatedVisibility(visible = vm.searchLoading, enter = fadeIn(tween(150)), exit = fadeOut(tween(120))) {
+        LoadingRow("搜索中…")
+    }
+    vm.searchError?.let { ErrorRow(it, { vm.search(keyword) }) }
+
+    if (!vm.searchLoading && vm.searchError == null) {
+        if (vm.searchMode == 0) UpperResultList(vm) else VideoResultList(vm)
     }
 }
 
@@ -164,14 +178,12 @@ private fun UpperResultList(vm: AppViewModel) {
     val c = AppTheme.colors
     if (vm.upperResults.isEmpty()) {
         EmptyState("搜索UP主，查看投稿视频列表，支持直接下载")
-        return
-    }
-    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    } else LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
             Text("找到 ${vm.upperResults.size} 个UP主", color = c.fgDim, fontSize = 11.5.sp,
                 modifier = Modifier.padding(vertical = 6.dp))
         }
-        itemsIndexed(vm.upperResults, key = { _, u -> u.mid }) { i, u ->
+        itemsIndexed(vm.upperResults, key = { i, u -> "${u.mid}@$i" }) { i, u ->
             StaggeredItem(i) { UpperCard(u) { vm.openUpper(u) } }
         }
         item { Spacer(Modifier.height(16.dp)) }
@@ -221,14 +233,12 @@ private fun VideoResultList(vm: AppViewModel) {
     val c = AppTheme.colors
     if (vm.videoResults.isEmpty()) {
         EmptyState("搜索视频，点击即可解析下载")
-        return
-    }
-    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    } else LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
             Text("找到 ${vm.videoResults.size} 个视频", color = c.fgDim, fontSize = 11.5.sp,
                 modifier = Modifier.padding(vertical = 6.dp))
         }
-        itemsIndexed(vm.videoResults, key = { _, v -> v.bvid }) { i, v ->
+        itemsIndexed(vm.videoResults, key = { i, v -> "${v.bvid}@$i" }) { i, v ->
             StaggeredItem(i) {
                 VideoCard(v) { vm.navigateToAddTaskWith(v.bvid) }
             }
@@ -276,7 +286,7 @@ private fun UpperVideoList(vm: AppViewModel, upper: UpperItem) {
             state.items.isEmpty() -> EmptyState("该UP主暂无投稿视频")
             else -> {
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    itemsIndexed(state.items, key = { _, v -> v.bvid + v.title }) { i, v ->
+                    itemsIndexed(state.items, key = { i, v -> "${v.bvid}@${v.title}@$i" }) { i, v ->
                         StaggeredItem(i) {
                             VideoCard(
                                 v,

@@ -103,10 +103,15 @@ fun ExplorerScreen(vm: AppViewModel) {
 private fun TaskList(vm: AppViewModel) {
     val c = AppTheme.colors
     val tasks = vm.tasks
+    // Composable 内不能用 return（会破坏 Compose slot table）
     if (tasks.isEmpty()) {
         EmptyHero()
-        return
-    }
+    } else TaskListView(vm, tasks)
+}
+
+@Composable
+private fun TaskListView(vm: AppViewModel, tasks: List<DownloadTask>) {
+    val c = AppTheme.colors
     val filtered = vm.filteredTasks()
     Column(Modifier.fillMaxSize()) {
         // .task-filter-tabs：全部 / 进行中 / 已完成 / 失败（带计数）
@@ -151,7 +156,7 @@ private fun TaskList(vm: AppViewModel) {
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 contentPadding = PaddingValues(vertical = 6.dp),
             ) {
-                itemsIndexed(filtered, key = { _, t -> t.taskId }) { idx, t ->
+                itemsIndexed(filtered, key = { i, t -> "${t.taskId}@$i" }) { idx, t ->
                     TaskCard(
                         t, idx + 1,
                         manageMode = vm.manageMode,

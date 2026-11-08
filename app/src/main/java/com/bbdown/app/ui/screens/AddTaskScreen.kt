@@ -41,6 +41,10 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -90,7 +94,7 @@ fun AddTaskScreen(vm: AppViewModel) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).page(),
     ) {
         Style.H1("新建下载任务")
-        Text("输入B站视频链接，支持批量(空格分隔)", color = c.fgDim, fontSize = 13.sp,
+        Text("输入B站视频链接，支持批量(空格分割)", color = c.fgDim, fontSize = 13.sp,
             modifier = Modifier.padding(bottom = 8.dp))
 
         // 输入行
@@ -106,7 +110,8 @@ fun AddTaskScreen(vm: AppViewModel) {
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (keyword.isEmpty()) {
-                    Text("视频/番剧/课程链接，或 BV/av/ep/ss 号", color = c.fgDim, fontSize = 12.sp)
+                    Text("视频/番剧/课程链接，或 BV/av/ep/ss/md 号", color = c.fgDim, fontSize = 12.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
                 }
                 BasicTextField(
                     value = keyword,
@@ -126,6 +131,25 @@ fun AddTaskScreen(vm: AppViewModel) {
                 enabled = !vm.addTaskLoading && keyword.isNotBlank(),
             )
         }
+
+        // 原版 hint 行（renderAddTask）：单个: `BV1aE5T65Ebt` / `ep12345` · 批量: 空格分割多个链接
+        /* CSS: 容器 font-size:11px;color:var(--fg-dim);margin-top:6px
+                code{font-size:10px;color:var(--fg-bright);background:var(--bg-input);padding:1px 4px;border-radius:3px} */
+        val hintStyle = SpanStyle(color = c.fgDim, fontSize = 11.sp)
+        val codeStyle = SpanStyle(
+            color = c.fgBright, fontSize = 10.sp, background = c.bgInput,
+            fontFamily = FontFamily.Monospace,
+        )
+        Text(
+            buildAnnotatedString {
+                withStyle(hintStyle) { append("单个: ") }
+                withStyle(codeStyle) { append("BV1aE5T65Ebt") }
+                withStyle(hintStyle) { append(" / ") }
+                withStyle(codeStyle) { append("ep12345") }
+                withStyle(hintStyle) { append(" · 批量: 空格分割多个链接") }
+            },
+            modifier = Modifier.padding(top = 6.dp),
+        )
 
         // 批量解析进度
         AnimatedVisibility(

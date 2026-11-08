@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -357,6 +358,51 @@ object Style {
                     }
                 }
             }
+        }
+    }
+
+    // ==================== 复选框行（.opt-item） ====================
+
+    /**
+     * 复选框行。CSS：
+     *   .opt-item{ display:flex; align-items:center; gap:10px; padding:10px 12px;
+     *              border-radius:6px; font-size:13px; color:var(--fg) }
+     *   .opt-item input[type=checkbox]{ width:16px; height:16px; border:2px solid border-light;
+     *              border-radius:3px; background:bg-input }
+     *   :checked{ background:var(--accent); border-color:var(--accent) }
+     *   :checked::after{ 白色对勾 }
+     */
+    @Composable
+    fun CheckRow(
+        label: String,
+        checked: Boolean,
+        onCheckedChange: (Boolean) -> Unit,
+        showDivider: Boolean = true,
+    ) {
+        val c = AppTheme.colors
+        Row(
+            Modifier.fillMaxWidth()
+                .then(
+                    if (showDivider) Modifier.drawBehind {
+                        val t = 1.dp.toPx()
+                        drawLine(c.borderLight, Offset(0f, size.height - t / 2), Offset(size.width, size.height - t / 2), t)
+                    } else Modifier
+                )
+                .clickable { onCheckedChange(!checked) }
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                Modifier.size(16.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(if (checked) c.accent else c.bgInput)
+                    .border(2.dp, if (checked) c.accent else c.borderLight, RoundedCornerShape(3.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (checked) Text("✓", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            Text(label, color = c.fg, fontSize = 13.sp)
         }
     }
 

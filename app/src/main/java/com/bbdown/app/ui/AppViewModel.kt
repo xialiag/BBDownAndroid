@@ -77,10 +77,11 @@ data class PagedState<T>(
     val page: Int = 1,
     val loading: Boolean = false,
     val error: String? = null,
+    /** 每页条数：不同接口不同（UP投稿 30 / 收藏夹 20 / 关注 50），必须与后端一致否则页数算错 */
+    val pageSize: Int = 30,
 ) {
     val totalPages: Int get() = if (total <= 0) 1 else ((total + pageSize - 1) / pageSize).coerceAtLeast(1)
     val hasMore: Boolean get() = items.size < total
-    companion object { const val pageSize = 30 }
 }
 
 /**
@@ -223,25 +224,57 @@ class AppViewModel : ViewModel() {
 
     private var pollJob: Job? = null
 
+    init {
+        // 兜底：任何遗漏的协程异常都记录并提示，而不是静默丢失
+        viewModelScope.launch {
+            kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
+                com.bbdown.app.core.Logger.e("ViewModel", "未捕获协程异常", e)
+            }
+        }
+    }
+
     fun attach(context: Context) {
         refreshLogin()
         loadAllSettings()
         startPolling()
-        // 权限状态由 Activity 提供（写入探测判定），此处刷新一次
-        storageGranted = (context as? com.bbdown.app.MainActivity)?.hasStorageAccess() ?: false
+        // 权限状态由 UI 层（Activity）传入，ViewModel 不持有 Activity 引用（防泄漏）
     }
 
-    fun refreshStorageGranted(activity: com.bbdown.app.MainActivity) {
-        storageGranted = activity.hasStorageAccess()
+    /** 由 Activity 在 setContent / onResume 时传入探测结果 */
+    fun updatePermissions(storage: Boolean, battery: Boolean) {
+        storageGranted = storage
+        batteryExempt = battery
     }
 
     // ==================== 导航 ====================
 
     fun navigate(view: View) {
         if (currentView == view) return
+        val leaving = currentView
         currentView = view
-        // 离开搜索页时清掉 UP 投放态，避免下次进搜索还停在旧的投稿列表
-        if (view != View.Search) currentUpper = null
+        // 离开「新建下载」时清理解析结果/分P选择/合集面板，
+        // 否则切走再回来会看到上一个视频的解析内容与选中态
+        if (leaving == View.AddTask && view != View.AddTask) {
+            clearAddTaskState()
+            collectionInfo = null
+            collectionVideos = emptyList()
+            collectionSelected.clear()
+        }
+        // 离开搜索页时清掉 UP 投稿态，避免下次进搜索还停在旧的投稿列表
+        if (view != View.Search) {
+            currentUpper = null
+            upperSelectMode = false
+            upperSelected.clear()
+        }
+        // 离开账号页时退出收藏夹详情，避免下次进入直接停在某个收藏夹里
+        if (view != View.Account) {
+            currentFavFolder = null
+        }
+        // 离开任务列表时退出管理模式
+        if (view != View.Explorer) {
+            manageMode = false
+            taskSelected.clear()
+        }
     }
 
     /**
@@ -284,13 +317,11 @@ class AppViewModel : ViewModel() {
 
     // ==================== 设置 ====================
 
-    private fun loadAllSettings() = viewModelScope.launch(Dispatchers.IO) {
-        // 设置项由 Bridge 的 getAllSettings 组装，这里直接复用它保证键集合一致
-        val json = bridgeGetAllSettings()
-        if (json != null) {
-            for (k in json.keys()) settings[k] = json.optString(k, "")
-            darkTheme = settings["theme"] != "light"
-        }
+    private fun loadAllSettings() = viewModelScope.launch {
+        // IO 线程只做读取；Compose State 的写入必须回到主线程（否则快照不一致）
+        val json = withContext(Dispatchers.IO) { bridgeGetAllSettings() } ?: return@launch
+        for (k in json.keys()) settings[k] = json.optString(k, "")
+        darkTheme = settings["theme"] != "light"
     }
 
     /** 请求公共存储写入权（跳系统授权页），返回后由 Activity 重建时重新判定 */
@@ -298,6 +329,9 @@ class AppViewModel : ViewModel() {
 
     /** 是否已获得「所有文件访问」权限（写入探测判定，见 MainActivity.resolveOutputDir） */
     var storageGranted by mutableStateOf(false)
+
+    /** 是否已在电池优化白名单（PowerManager.isIgnoringBatteryOptimizations） */
+    var batteryExempt by mutableStateOf(false)
 
     fun requestStorageAccess() {
         needsStorageGrant = true
@@ -370,7 +404,7 @@ class AppViewModel : ViewModel() {
             }
         } catch (e: Exception) {
             addTaskError = e.message ?: e.javaClass.simpleName
-            toast(addTaskError!!, true)
+            addTaskError?.let { toast(it, true) }
         } finally {
             addTaskLoading = false
         }
@@ -659,9 +693,13 @@ class AppViewModel : ViewModel() {
         upperResults = emptyList(); videoResults = emptyList(); searchError = null
     }
 
+    private var searchReqSeq = 0
+
     fun search(keyword: String) = viewModelScope.launch {
         val kw = keyword.trim()
         if (kw.isEmpty()) { toast("请输入关键词", true); return@launch }
+        // 请求令牌：连点搜索时只让最后一次响应落地，避免慢响应覆盖新结果
+        val token = ++searchReqSeq
         searchKeyword = kw
         searchLoading = true
         searchError = null
@@ -669,26 +707,31 @@ class AppViewModel : ViewModel() {
         try {
             if (searchMode == 0) {
                 val list = withContext(Dispatchers.IO) { bridgeSearchUpper(kw) }
+                if (token != searchReqSeq) return@launch
                 upperResults = list
                 if (list.isEmpty()) searchError = "未找到相关UP主"
             } else {
                 val list = withContext(Dispatchers.IO) { bridgeSearchVideo(kw) }
+                if (token != searchReqSeq) return@launch
                 videoResults = list
                 if (list.isEmpty()) searchError = "未找到相关视频"
             }
         } catch (e: Exception) {
+            if (token != searchReqSeq) return@launch
             searchError = e.message ?: "搜索失败"
         } finally {
-            searchLoading = false
+            if (token == searchReqSeq) searchLoading = false
         }
     }
 
     /** 打开 UP 主投稿列表 */
     fun openUpper(upper: UpperItem) = viewModelScope.launch {
-        currentUpper = upper
-        upperReqSeq++
-        upperVideos = PagedState(loading = true)
-        loadUpperVideos(1)
+        runCatching {
+            currentUpper = upper
+            upperReqSeq++
+            upperVideos = PagedState(loading = true, pageSize = 30)
+            loadUpperVideos(1)
+        }.onFailure { toast("打开UP主失败：${it.message}", true) }
     }
 
     fun backFromUpper() {
@@ -704,7 +747,7 @@ class AppViewModel : ViewModel() {
         try {
             val (items, total) = withContext(Dispatchers.IO) { bridgeGetUpperVideos(upper.mid, page) }
             if (token != upperReqSeq) return@launch
-            upperVideos = PagedState(items = items, total = total, page = page)
+            upperVideos = PagedState(items = items, total = total, page = page, pageSize = 30)
         } catch (e: Exception) {
             if (token != upperReqSeq) return@launch
             // 失败回滚：保留上一页，只有首页失败才显示错误态
@@ -889,17 +932,27 @@ class AppViewModel : ViewModel() {
 
     // ==================== 账号：关注 ====================
 
-    fun loadFollowings(page: Int = 1, reset: Boolean = page == 1) = viewModelScope.launch {
+    /**
+     * @param force true=强制重新拉取（下拉刷新/切分组/切排序用）；
+     *              false=有缓存且页码未变时直接返回，不产生网络请求。
+     */
+    fun loadFollowings(page: Int = 1, reset: Boolean = page == 1, force: Boolean = false) = viewModelScope.launch {
+        // 缓存命中：同页 + 已有数据 + 非强制 → 直接返回（这是"每次进页面都加载中"的关键修复）
+        if (!force && followings.items.isNotEmpty() && page == followings.page) return@launch
         val token = ++followReqSeq
         val prev = followings
-        followings = if (reset) PagedState(loading = true) else prev.copy(loading = true, error = null)
+        // 关键：已有数据时不做"清空式重载"（否则每次进页面列表都会先变空显示加载中）。
+        // 仅当目标页与当前页不同，或当前无数据时，才重置列表。
+        val needClear = reset && (prev.items.isEmpty() || page != prev.page)
+        followings = if (needClear) PagedState(loading = true, pageSize = 50)
+                     else prev.copy(loading = true, error = null)
         try {
             val (items, total) = withContext(Dispatchers.IO) {
                 bridgeGetFollowings(userId, page, followOrder, currentFollowTag)
             }
             if (token != followReqSeq) return@launch
             val merged = if (reset) items else prev.items + items
-            followings = PagedState(items = merged, total = total, page = page)
+            followings = PagedState(items = merged, total = total, page = page, pageSize = 50)
         } catch (e: Exception) {
             if (token != followReqSeq) return@launch
             followings = prev.copy(loading = false, error = if (prev.items.isEmpty()) e.message else null)
@@ -907,16 +960,22 @@ class AppViewModel : ViewModel() {
         }
     }
 
-    fun changeFollowTag(tagId: Int) { currentFollowTag = tagId; loadFollowings(1, true) }
-    fun changeFollowOrder(order: String) { followOrder = order; loadFollowings(1, true) }
+    fun changeFollowTag(tagId: Int) { currentFollowTag = tagId; loadFollowings(1, true, force = true) }
+    fun changeFollowOrder(order: String) { followOrder = order; loadFollowings(1, true, force = true) }
 
-    fun loadFollowTags() = viewModelScope.launch {
-        followTags = runCatching { withContext(Dispatchers.IO) { bridgeGetFollowTags() } }.getOrDefault(emptyList())
+    /** 加载关注分组。已有数据时直接返回（原版 followTags 也是内存缓存），force=true 才重新拉。 */
+    fun loadFollowTags(force: Boolean = false) {
+        if (!force && followTags.isNotEmpty()) return
+        viewModelScope.launch {
+            followTags = runCatching { withContext(Dispatchers.IO) { bridgeGetFollowTags() } }
+                .getOrDefault(emptyList())
+        }
     }
 
     // ==================== 账号：收藏夹 ====================
 
-    fun loadFavFolders() = viewModelScope.launch {
+    fun loadFavFolders(force: Boolean = false) = viewModelScope.launch {
+        if (!force && favFolders.isNotEmpty()) return@launch
         favFoldersLoading = true
         favFoldersError = null
         try {
@@ -930,23 +989,30 @@ class AppViewModel : ViewModel() {
     }
 
     fun openFavFolder(folder: FavFolderItem) = viewModelScope.launch {
-        currentFavFolder = folder
-        favReqSeq++
-        favList = PagedState(loading = true)
-        loadFavList(1)
+        runCatching {
+            val sameFolder = currentFavFolder?.id == folder.id
+            currentFavFolder = folder
+            if (!sameFolder || favList.items.isEmpty()) {
+                favReqSeq++
+                favList = PagedState(loading = true, pageSize = 20)
+            }
+            loadFavList(1)
+        }.onFailure { toast("打开收藏夹失败：${it.message}", true) }
     }
 
     fun backFromFavFolder() { currentFavFolder = null; favList = PagedState() }
 
-    fun loadFavList(page: Int) = viewModelScope.launch {
+    fun loadFavList(page: Int, force: Boolean = false) = viewModelScope.launch {
         val folder = currentFavFolder ?: return@launch
+        // 缓存命中：同页 + 已有数据 + 非强制 → 直接返回
+        if (!force && favList.items.isNotEmpty() && page == favList.page) return@launch
         val token = ++favReqSeq
         val prev = favList
         favList = prev.copy(loading = true, error = null)
         try {
             val (items, total) = withContext(Dispatchers.IO) { bridgeGetFavList(folder.id, page) }
             if (token != favReqSeq) return@launch
-            favList = PagedState(items = items, total = total, page = page)
+            favList = PagedState(items = items, total = total, page = page, pageSize = 20)
         } catch (e: Exception) {
             if (token != favReqSeq) return@launch
             favList = if (prev.items.isEmpty()) {
