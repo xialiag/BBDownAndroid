@@ -65,9 +65,6 @@ object Style {
 
     // ==================== 页面骨架（.view） ====================
 
-    /** `.view{ padding:16px; max-width:760px; margin:0 auto }` */
-    fun Modifier.page(): Modifier = this.fillMaxWidth().padding(16.dp)
-
     /** `.view h1{ font-size:20px; font-weight:300; color:var(--fg-bright); margin:0 0 4px }` */
     @Composable
     fun H1(text: String, modifier: Modifier = Modifier) {
@@ -399,3 +396,6 @@ object Style {
         return this.fillMaxWidth().height(1.dp).background(color ?: c.border)
     }
 }
+
+/** 页面根容器（顶层扩展，便于 `import com.bbdown.app.ui.style.page`）。CSS `.view{ padding:16px }` */
+fun Modifier.page(): Modifier = this.fillMaxWidth().padding(16.dp)

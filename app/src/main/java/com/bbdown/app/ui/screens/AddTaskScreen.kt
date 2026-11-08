@@ -52,6 +52,8 @@ import com.bbdown.app.ui.components.PressableBox
 import com.bbdown.app.ui.components.SectionTitle
 import com.bbdown.app.ui.components.SmoothProgressBar
 import com.bbdown.app.ui.components.StaggeredItem
+import com.bbdown.app.ui.style.Style
+import com.bbdown.app.ui.style.page
 import com.bbdown.app.ui.theme.AppTheme
 import com.bbdown.app.ui.theme.Dimens
 
@@ -81,12 +83,11 @@ fun AddTaskScreen(vm: AppViewModel) {
     var advanced by remember { mutableStateOf(false) }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Dimens.screenPadding),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).page(),
     ) {
-        Text("新建下载任务", color = c.fgBright, fontSize = 18.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(top = 14.dp))
-        Text("输入B站视频链接，支持批量(空格分隔)", color = c.fgDim, fontSize = 11.5.sp,
-            modifier = Modifier.padding(top = 3.dp, bottom = 12.dp))
+        Style.H1("新建下载任务")
+        Text("输入B站视频链接，支持批量(空格分隔)", color = c.fgDim, fontSize = 13.sp,
+            modifier = Modifier.padding(bottom = 8.dp))
 
         // 输入行
         Row(verticalAlignment = Alignment.CenterVertically) {

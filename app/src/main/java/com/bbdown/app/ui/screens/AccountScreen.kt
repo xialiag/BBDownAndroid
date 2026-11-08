@@ -8,6 +8,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.with
+import coil.compose.AsyncImage
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -50,6 +52,8 @@ import com.bbdown.app.ui.components.PressableBox
 import com.bbdown.app.ui.components.SectionTitle
 import com.bbdown.app.ui.components.StaggeredItem
 import com.bbdown.app.ui.components.StatusBadge
+import com.bbdown.app.ui.style.Style
+import com.bbdown.app.ui.style.page
 import com.bbdown.app.ui.theme.AppTheme
 import com.bbdown.app.ui.theme.Spec
 import com.bbdown.app.ui.theme.Dimens
@@ -62,6 +66,13 @@ import com.bbdown.app.ui.theme.Dimens
 @Composable
 fun AccountScreen(vm: AppViewModel) {
     val c = AppTheme.colors
+    val anyLogin = vm.webLogin || vm.tvLogin
+
+    // 原版三视图：未登录 → 二维码；已登录 → 主视图；manage → 授权管理
+    when {
+        vm.loginView == "manage" && anyLogin -> { AuthManageView(vm); return }
+        !anyLogin -> { LoginView(vm); return }
+    }
 
     // 首次进入账号页拉取一次数据（沿用 WebView 版的"进入即加载"语义）
     LaunchedEffect(vm.userId) {
@@ -86,10 +97,9 @@ fun AccountScreen(vm: AppViewModel) {
         if (inFav) {
             vm.currentFavFolder?.let { FavVideoList(vm, it) }
         } else {
-            LazyColumn(Modifier.fillMaxSize().padding(horizontal = Dimens.screenPadding)) {
+            LazyColumn(Modifier.fillMaxSize().page()) {
                 item {
-                    Text("账号管理", color = c.fgBright, fontSize = 18.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(top = 14.dp))
+                    Style.H1("账号管理")
                     Spacer(Modifier.height(12.dp))
                 }
 
@@ -305,7 +315,7 @@ private fun FollowTag(label: String, active: Boolean, onClick: () -> Unit) {
 private fun FavVideoList(vm: AppViewModel, folder: FavFolderItem) {
     val c = AppTheme.colors
     val state = vm.favList
-    Column(Modifier.fillMaxSize().padding(horizontal = Dimens.screenPadding)) {
+    Column(Modifier.fillMaxSize().page()) {
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             AppButton("← 返回", { vm.backFromFavFolder() }, kind = ButtonKind.Ghost, fontSize = 11)
             Spacer(Modifier.width(8.dp))
@@ -367,5 +377,123 @@ private fun LoginPill(label: String, on: Boolean) {
             color = if (on) c.success else c.fgDim,
             fontSize = 11.sp, fontWeight = FontWeight.Medium,
         )
+    }
+}
+
+// ==================== 登录视图（未登录） ====================
+
+/**
+ * 未登录时的二维码登录页。CSS：
+ *   .login-section{ background:card-bg; border:1px solid card-border; border-radius:14px; padding:20px }
+ *   .qr-login-box{ display:flex; flex-direction:column; align-items:center; padding:20px 16px }
+ *   .qr-desc{ font-size:12.5px; color:fg-dim; margin-bottom:20px; text-align:center }
+ *   .login-switch-hint{ text-align:center; padding:14px 0 2px; font-size:12px; color:fg-dim }
+ *   .login-switch-link{ color:accent; font-weight:500 }
+ */
+@Composable
+private fun LoginView(vm: AppViewModel) {
+    val c = AppTheme.colors
+    val mode = vm.loginMode
+    LaunchedEffect(mode) { vm.startQrLogin(mode) }
+
+    Column(Modifier.fillMaxSize().page()) {
+        Style.H1("账号管理")
+        Column(
+            Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(c.cardBg)
+                .border(1.dp, c.cardBorder, RoundedCornerShape(14.dp))
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                if (mode == "web") "使用哔哩哔哩手机APP扫码登录网页版"
+                else "使用哔哩哔哩手机APP扫码授权TV版",
+                color = c.fgDim, fontSize = 12.5.sp,
+                modifier = Modifier.padding(bottom = 14.dp),
+            )
+            // 二维码 240x240
+            Box(
+                Modifier.size(200.dp).clip(RoundedCornerShape(8.dp)).background(Color.White),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (vm.qrImage.isNotEmpty()) {
+                    AsyncImage(
+                        model = vm.qrImage, contentDescription = "登录二维码",
+                        modifier = Modifier.fillMaxSize().padding(8.dp),
+                    )
+                } else {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularProgressIndicator(color = c.accent, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.height(8.dp))
+                        Text("生成二维码中…", color = c.fgDim, fontSize = 11.sp)
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(vm.qrStatus, color = if (vm.qrStatus.contains("成功")) c.success else c.fgDim, fontSize = 12.sp)
+            Spacer(Modifier.height(14.dp))
+            Style.Button("刷新二维码", { vm.startQrLogin(vm.loginMode) }, kind = Style.Kind.Primary)
+        }
+        // .login-switch-hint
+        Row(
+            Modifier.fillMaxWidth().padding(top = 14.dp),
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                "使用${if (mode == "web") "TV版授权" else "网页版登录"}登录 →",
+                color = c.accent, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier.clickable { vm.switchLoginMode() },
+            )
+        }
+    }
+}
+
+// ==================== 授权管理视图 ====================
+
+@Composable
+private fun AuthManageView(vm: AppViewModel) {
+    val c = AppTheme.colors
+    Column(Modifier.fillMaxSize().page()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("← 返回", color = c.accent, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier.clickable { vm.changeLoginView("main") }.padding(end = 10.dp))
+            Style.H1("授权管理")
+        }
+        Spacer(Modifier.height(12.dp))
+        AuthManageItem("网页版登录", vm.webLogin, "已登录", "未登录",
+            onAuth = { vm.loginMode = "web"; vm.changeLoginView("auth") },
+            onCancel = { vm.logout(false) })
+        Spacer(Modifier.height(8.dp))
+        AuthManageItem("TV版授权", vm.tvLogin, "已授权", "未授权",
+            onAuth = { vm.loginMode = "tv"; vm.changeLoginView("auth") },
+            onCancel = { vm.logout(true) })
+    }
+}
+
+@Composable
+private fun AuthManageItem(
+    title: String, active: Boolean, okText: String, noText: String,
+    onAuth: () -> Unit, onCancel: () -> Unit,
+) {
+    val c = AppTheme.colors
+    Row(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(c.cardBg)
+            .border(1.dp, if (active) c.accent.copy(alpha = 0.4f) else c.cardBorder, RoundedCornerShape(12.dp))
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = c.fgBright, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(
+                if (active) okText else noText,
+                color = if (active) c.success else c.fgDim,
+                fontSize = 11.5.sp, modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        if (active) Style.Button("取消授权", onCancel, kind = Style.Kind.Danger, fontSize = 12.sp)
+        else Style.Button("去授权", onAuth, fontSize = 12.sp)
     }
 }
