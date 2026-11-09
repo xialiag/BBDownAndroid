@@ -79,8 +79,10 @@ object Style {
         val c = AppTheme.colors
         // `.view h1{font-size:20px;font-weight:300;margin:0 0 4px}` —— 实测 Normal(400) 笔画像素
         // 比原版多 33%（6385 vs 4786），故必须用 300。
+        // CSS `.view h1{font-size:20px;margin:0 0 4px}`。Compose 单行 Text 的 lineHeight 不改行盒高度，
+        // 实测 h1 底→下一元素顶比原版少 1.5dp，故把 margin-bottom 4dp 提为 5.5dp 补偿。
         Text(text, color = c.fgBright, fontSize = 20.sp, fontWeight = FontWeight.Light,
-            modifier = modifier.padding(bottom = 4.dp))
+            modifier = modifier.padding(bottom = 5.5.dp))
     }
 
     /** `.view h2{ font-size:14px; font-weight:600; margin:22px 0 10px; text-transform:uppercase;
@@ -225,6 +227,8 @@ object Style {
         height: Dp? = null,
         fontSize: TextUnit = 13.sp,
         fill: Boolean = false,
+        padV: Dp = 9.dp,
+        padH: Dp = 18.dp,
     ) {
         val c = AppTheme.colors
         val (bg, fg, bd) = when (kind) {
@@ -243,7 +247,7 @@ object Style {
         Box(
             m.clip(RoundedCornerShape(8.dp)).background(bg).border(1.dp, bd, RoundedCornerShape(8.dp))
                 .then(if (enabled) Modifier.clickable(interactionSource = interaction, indication = null, onClick = onClick) else Modifier)
-                .padding(horizontal = 18.dp, vertical = 9.dp),
+                .padding(horizontal = padH, vertical = padV),
             contentAlignment = Alignment.Center,
         ) {
             Text(text, color = if (enabled) fg else fg.copy(alpha = 0.35f), fontSize = fontSize,

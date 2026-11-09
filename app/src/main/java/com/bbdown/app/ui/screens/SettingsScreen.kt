@@ -105,8 +105,10 @@ fun SettingsScreen(
                     val t = 1.dp.toPx()
                     drawLine(c.borderLight, Offset(0f, size.height - t / 2), Offset(size.width, size.height - t / 2), t)
                 }
-                .padding(vertical = 12.dp, horizontal = 0.dp)
-                .padding(bottom = 8.dp),
+                // .theme-toggle{padding:12px 0;border-bottom:1px;margin-bottom:8px}
+                // 边框占 1dp 布局，故底部 = 12+1+8 = 21dp
+                .padding(horizontal = 0.dp)
+                .padding(top = 12.dp, bottom = 21.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
@@ -170,8 +172,9 @@ fun SettingsScreen(
                 color = if (vm.storageGranted) c.success else c.fgDim,
                 fontSize = 12.sp, modifier = Modifier.weight(1f),
             )
+            // 原版 inline: font-size:11px;padding:5px 12px
             Style.Button("授予权限", onRequestAllFilesAccess, kind = Style.Kind.Secondary,
-                fontSize = 11.sp)
+                fontSize = 11.sp, padV = 5.dp, padH = 12.dp)
         }
         Spacer(Modifier.height(14.dp))
 
@@ -190,7 +193,7 @@ fun SettingsScreen(
                 fontSize = 12.sp, modifier = Modifier.weight(1f),
             )
             Style.Button("授予权限", onRequestBatteryExempt, kind = Style.Kind.Secondary,
-                fontSize = 11.sp)
+                fontSize = 11.sp, padV = 5.dp, padH = 12.dp)
         }
         Spacer(Modifier.height(14.dp))
 
