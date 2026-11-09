@@ -125,9 +125,10 @@ private fun LoginRequiredHint(onGoLogin: () -> Unit) {
         )
         Spacer(Modifier.height(12.dp))
         Text("搜索功能需要登录B站账号", color = c.fg, fontSize = 14.sp)
+        // flex column 中子元素 margin 不合并：p{margin-top:4px} + p 的 margin-bottom 6px + button{margin-top:16px}
         Spacer(Modifier.height(4.dp))
         Text("登录后可搜索UP主和视频，并直接下载", color = c.fgDim, fontSize = 12.sp)
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(22.dp))
         Style.Button("去登录", onGoLogin, kind = Style.Kind.Primary)
     }
 }

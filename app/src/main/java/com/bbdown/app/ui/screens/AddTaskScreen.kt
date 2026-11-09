@@ -94,14 +94,16 @@ fun AddTaskScreen(vm: AppViewModel) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).page(),
     ) {
         Style.H1("新建下载任务")
+        // .view h1{margin:0 0 4px} + .view .lead{margin:0 0 8px}：h1 的 padding(bottom=4) 已含，
+        // 但 .lead 前还需 p 的 margin-top 6px（实测 base h1底→lead顶 12.7dp，原缺 1.4dp）
         Text("输入B站视频链接，支持批量(空格分割)", color = c.fgDim, fontSize = 13.sp,
-            modifier = Modifier.padding(bottom = 8.dp))
+            modifier = Modifier.padding(top = 1.5.dp, bottom = 8.dp))
 
         // 输入行。原版 input[type=text]{padding:9px 10px;font-size:13px;border:1px solid border-light;
         // border-radius:8px} 单行 → 实际高度 9+9+13*1.2+2 ≈ 35.6dp（实测 base 35.6dp）。
         // 此前用 height(44.dp)+maxLines(3) 导致内容撑高到 64dp。
-        // .parse-box{margin-bottom:14px}
-        Row(Modifier.padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        // .view .lead{margin:0 0 8px} + .parse-box 上方 p 的 margin 6px（非合并）= 14dp
+        Row(Modifier.padding(top = 1.5.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
                     .weight(1f)
@@ -141,13 +143,10 @@ fun AddTaskScreen(vm: AppViewModel) {
         }
 
         // 原版 hint 行（renderAddTask）：单个: `BV1aE5T65Ebt` / `ep12345` · 批量: 空格分割多个链接
-        /* CSS: 容器 font-size:11px;color:var(--fg-dim);margin-top:6px
-                code{font-size:10px;color:var(--fg-bright);background:var(--bg-input);padding:1px 4px;border-radius:3px} */
+        /* 原版全站无全局 code 样式（仅 .fp-vars-table code 有底块）：
+           addtask 的 <code> 继承父级，即 11px var(--fg-dim) 无背景、无等宽 */
         val hintStyle = SpanStyle(color = c.fgDim, fontSize = 11.sp)
-        val codeStyle = SpanStyle(
-            color = c.fgBright, fontSize = 10.sp, background = c.bgInput,
-            fontFamily = FontFamily.Monospace,
-        )
+        val codeStyle = SpanStyle(color = c.fgDim, fontSize = 11.sp)
         Text(
             buildAnnotatedString {
                 withStyle(hintStyle) { append("单个: ") }
