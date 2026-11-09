@@ -81,7 +81,12 @@ fun SettingsScreen(
     // 原版 input value="${s.output_dir||''}" —— 预填实际路径
     var outDirDraft by remember { mutableStateOf(vm.settings["output_dir"] ?: "") }
 
-    LaunchedEffect(Unit) { vm.loadApiType() }
+    LaunchedEffect(Unit) { vm.loadApiType(); vm.loadDebugServerUrl(); vm.loadCacheSizes() }
+    // 调试服务器开关切换后刷新地址（原版 setTimeout(updateDebugServerUrl, 600)）
+    LaunchedEffect(vm.settings["debug_server"]) {
+        kotlinx.coroutines.delay(600)
+        vm.loadDebugServerUrl()
+    }
     LaunchedEffect(showDebug) {
         if (showDebug) vm.loadDebugLogs()
     }
@@ -322,18 +327,31 @@ fun SettingsScreen(
             Style.Button("缓存管理", { vm.loadCacheSizes(); showCache = true }, fontSize = 12.sp)
             if (showCache) Style.Button("清理缓存", { vm.clearCache("cache") }, kind = Style.Kind.Danger, fontSize = 12.sp)
         }
-        if (showCache) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "图片缓存：${fmtBytes(vm.cacheSizes["cache"] ?: 0L)}   日志：${fmtBytes(vm.cacheSizes["logs"] ?: 0L)}",
-                color = c.fgDim, fontSize = 11.sp,
-            )
-        }
+        // 原版 cache-size-line 常驻（font-size:11px;margin-top:6px）
+        Text(
+            if (vm.cacheSizes.isEmpty()) "加载中…"
+            else "缓存总计: ${fmtBytes(vm.cacheSizes["cache"] ?: 0L)}" +
+                "（临时文件 ${fmtBytes(vm.cacheSizes["tempFiles"] ?: 0L)}" +
+                " · 崩溃日志 ${fmtBytes(vm.cacheSizes["crashLogs"] ?: 0L)}" +
+                " · 调试日志 ${fmtBytes(vm.cacheSizes["debugLogs"] ?: 0L)}" +
+                " · WebView ${fmtBytes(vm.cacheSizes["webCache"] ?: 0L)}）",
+            color = c.fgDim, fontSize = 11.sp,
+            modifier = Modifier.padding(top = 6.dp),
+        )
 
         // ---------- 调试 ----------
         SectionTitle("调试")
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("调试服务器", color = c.fg, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+                Text("调试服务器", color = c.fg, fontSize = 12.5.sp)
+                // 原版 debug-server-desc：开启时显示真实局域网 IP
+                Text(
+                    if (vm.debugServerRunning && vm.debugServerUrl.isNotEmpty())
+                        "已开启：${vm.debugServerUrl}（同一 WiFi 浏览器访问，实时日志与崩溃日志）"
+                    else "端口 19865，开启后同一 WiFi 浏览器可访问实时日志与崩溃日志（默认关闭）",
+                    color = c.fgDim, fontSize = 10.sp,
+                )
+            }
             Style.Switch(
                 checked = vm.settings["debug_server"] == "true",
                 onCheckedChange = { vm.saveSetting("debug_server", if (it) "true" else "false") },

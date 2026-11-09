@@ -1057,9 +1057,21 @@ class AppViewModel : ViewModel() {
 
     /** 缓存大小（cache / logs 字节数） */
     var cacheSizes by mutableStateOf<Map<String, Long>>(emptyMap())
+    /** 调试服务器是否运行 + 局域网地址（原版 updateDebugServerUrl） */
+    var debugServerRunning by mutableStateOf(false)
+    var debugServerUrl by mutableStateOf("")
 
     fun loadCacheSizes() = viewModelScope.launch {
         cacheSizes = runCatching { withContext(Dispatchers.IO) { bridgeGetCacheSizes() } }.getOrDefault(emptyMap())
+    }
+
+    /** 刷新调试服务器状态/地址（开关切换后调用） */
+    fun loadDebugServerUrl() = viewModelScope.launch {
+        val (run, url) = runCatching {
+            withContext(Dispatchers.IO) { bridgeGetDebugServerUrl() }
+        }.getOrDefault(false to "")
+        debugServerRunning = run
+        debugServerUrl = url
     }
 
     fun clearCache(type: String) = viewModelScope.launch {

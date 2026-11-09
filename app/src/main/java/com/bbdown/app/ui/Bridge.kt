@@ -365,12 +365,28 @@ internal fun bridgeSetApiType(type: String) {
 /** 缓存大小（对应原 getCacheSizes） */
 internal fun bridgeGetCacheSizes(): Map<String, Long> = runCatching {
     val ctx = BBDownApp.instance
+    // 原版 getCacheSizes 返回 { total, tempFiles, crashLogs, debugLogs, webCache }
+    val logDir = java.io.File(ctx.getExternalFilesDir(null), "logs")
+    val debugLogs = java.io.File(logDir, "debug.log").takeIf { it.exists() }?.length() ?: 0L
+    val crashLogs = (logDir.listFiles() ?: emptyArray())
+        .filter { it.name.startsWith("crash") }.sumOf { it.length() }
+    val tempFiles = ctx.cacheDir?.walkTopDown()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
+    val webCache = java.io.File(ctx.filesDir, "app_webview").walkTopDown()
+        .filter { it.isFile }.sumOf { it.length() }
     mapOf(
-        "cache" to (ctx.cacheDir?.walkTopDown()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L),
-        "logs" to (java.io.File(ctx.getExternalFilesDir(null), "logs").walkTopDown()
-            .filter { it.isFile }.sumOf { it.length() }),
+        "cache" to (tempFiles + debugLogs + crashLogs + webCache),
+        "logs" to (debugLogs + crashLogs),
+        "tempFiles" to tempFiles,
+        "crashLogs" to crashLogs,
+        "debugLogs" to debugLogs,
+        "webCache" to webCache,
     )
 }.getOrDefault(emptyMap())
+
+/** 调试服务器状态与地址（原版 getDebugServerUrl） */
+internal fun bridgeGetDebugServerUrl(): Pair<Boolean, String> =
+    com.bbdown.app.core.DebugServer.isRunning() to
+        "http://${com.bbdown.app.core.DebugServer.lanIp()}:${com.bbdown.app.core.DebugServer.PORT}/"
 
 /** 清缓存（对应原 clearCache，type=cache/logs） */
 internal fun bridgeClearCache(type: String) = runCatching {
