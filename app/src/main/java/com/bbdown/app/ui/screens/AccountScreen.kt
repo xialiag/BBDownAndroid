@@ -448,18 +448,23 @@ private fun LoginView(vm: AppViewModel) {
                 .clip(RoundedCornerShape(14.dp))
                 .background(c.cardBg)
                 .border(1.dp, c.cardBorder, RoundedCornerShape(14.dp))
+                // 双层：.login-section{padding:20px} + .qr-login-box{padding:20px 16px}
                 .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+          Column(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+          ) {
             Text(
                 if (mode == "web") "使用哔哩哔哩手机APP扫码登录网页版"
                 else "使用哔哩哔哩手机APP扫码授权TV版",
                 color = c.fgDim, fontSize = 12.5.sp,
-                modifier = Modifier.padding(bottom = 14.dp),
+                modifier = Modifier.padding(bottom = 20.dp),   // .qr-desc{margin-bottom:20px}
             )
-            // 二维码 240x240
+            // .qr-wrapper{width:200px;height:200px;background:#fff;border-radius:16px}
             Box(
-                Modifier.size(200.dp).clip(RoundedCornerShape(8.dp)).background(Color.White),
+                Modifier.size(200.dp).clip(RoundedCornerShape(16.dp)).background(Color.White),
                 contentAlignment = Alignment.Center,
             ) {
                 if (vm.qrImage.isNotEmpty()) {
@@ -476,7 +481,8 @@ private fun LoginView(vm: AppViewModel) {
                         androidx.compose.foundation.Image(
                             bitmap = bmp.asImageBitmap(),
                             contentDescription = "登录二维码",
-                            modifier = Modifier.fillMaxSize().padding(8.dp),
+                            // .qr-wrapper img{width:180px;height:180px} → 200 盒内留 10dp
+                            modifier = Modifier.fillMaxSize().padding(10.dp),
                         )
                     } else {
                         Text("二维码解码失败", color = Color(0xFF666666), fontSize = 12.sp)
@@ -489,8 +495,8 @@ private fun LoginView(vm: AppViewModel) {
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            Text(vm.qrStatus, color = if (vm.qrStatus.contains("成功")) c.success else c.fgDim, fontSize = 12.sp)
+            Spacer(Modifier.height(18.dp))   // .qr-status{margin-top:18px}
+            Text(vm.qrStatus, color = if (vm.qrStatus.contains("成功")) c.success else c.fgDim, fontSize = 13.sp)
             Spacer(Modifier.height(14.dp))
             // 原版：常驻「跳转B站确认」，仅二维码过期时才显示「刷新二维码」
             Style.Button("跳转B站确认", { vm.openBiliApp() }, kind = Style.Kind.Primary)
@@ -498,6 +504,7 @@ private fun LoginView(vm: AppViewModel) {
                 Spacer(Modifier.height(8.dp))
                 Style.Button("刷新二维码", { vm.startQrLogin(vm.loginMode) }, fontSize = 12.sp)
             }
+          }
         }
         // .login-switch-hint
         Row(

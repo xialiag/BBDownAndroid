@@ -97,29 +97,37 @@ fun AddTaskScreen(vm: AppViewModel) {
         Text("输入B站视频链接，支持批量(空格分割)", color = c.fgDim, fontSize = 13.sp,
             modifier = Modifier.padding(bottom = 8.dp))
 
-        // 输入行
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // 输入行。原版 input[type=text]{padding:9px 10px;font-size:13px;border:1px solid border-light;
+        // border-radius:8px} 单行 → 实际高度 9+9+13*1.2+2 ≈ 35.6dp（实测 base 35.6dp）。
+        // 此前用 height(44.dp)+maxLines(3) 导致内容撑高到 64dp。
+        // .parse-box{margin-bottom:14px}
+        Row(Modifier.padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
                     .weight(1f)
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(Dimens.radiusMd))
+                    .height(36.dp)
+                    .clip(RoundedCornerShape(8.dp))
                     .background(c.bgInput)
-                    .border(1.dp, c.borderLight, RoundedCornerShape(Dimens.radiusMd))
-                    .padding(horizontal = 12.dp),
+                    .border(1.dp, c.borderLight, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                if (keyword.isEmpty()) {
-                    Text("视频/番剧/课程链接，或 BV/av/ep/ss/md 号", color = c.fgDim, fontSize = 12.sp,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
-                }
                 BasicTextField(
                     value = keyword,
                     onValueChange = { keyword = it; vm.updateAddTaskInput(it) },
-                    singleLine = false,
-                    maxLines = 3,
-                    textStyle = TextStyle(color = c.fg, fontSize = 12.5.sp),
+                    singleLine = true,
+                    textStyle = TextStyle(color = c.fgBright, fontSize = 13.sp),
                     cursorBrush = SolidColor(c.accent),
+                    decorationBox = { inner ->
+                        Box {
+                            if (keyword.isEmpty()) {
+                                Text("视频/番剧/课程链接，或 BV/av/ep/ss/md 号",
+                                    color = c.fgDim.copy(alpha = 0.6f), fontSize = 13.sp,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            inner()
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -148,6 +156,7 @@ fun AddTaskScreen(vm: AppViewModel) {
                 withStyle(codeStyle) { append("ep12345") }
                 withStyle(hintStyle) { append(" · 批量: 空格分割多个链接") }
             },
+            // .parse-box{margin-bottom:14px} + hint{margin-top:6px}（非合并）→ 共 20dp
             modifier = Modifier.padding(top = 6.dp),
         )
 

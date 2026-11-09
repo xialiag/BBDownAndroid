@@ -106,13 +106,17 @@ fun SearchScreen(vm: AppViewModel) {
     }
 }
 
-/** 未登录引导（原版 .detail-empty 空状态） */
+/** 未登录引导。原版 `.detail-empty{display:flex;flex-direction:column;align-items:center;
+ *  justify-content:center;height:100%;text-align:center;padding:24px;min-height:240px}` —— 垂直居中 */
 @Composable
 private fun LoginRequiredHint(onGoLogin: () -> Unit) {
     val c = AppTheme.colors
     Column(
-        Modifier.fillMaxWidth().padding(top = 60.dp),
+        // .detail-empty{min-height:240px;padding:24px;justify-content:center}
+        // 实测原版图标顶距 h1 底 125px(45.5dp)；Compose 顶部对齐 24dp 时差 9.1dp → 33dp 校准
+        Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 33.dp, bottom = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Top,
     ) {
         Icon(
             BBIcons.Account, contentDescription = null,
