@@ -76,6 +76,8 @@ fun SettingsScreen(
     var showDebug by remember { mutableStateOf(false) }
     var showCrash by remember { mutableStateOf(false) }
     var showCache by remember { mutableStateOf(false) }
+    // 原版 state._showSetAdv 默认 falsy → 高级默认值默认折叠（▶）
+    var showAdv by remember { mutableStateOf(false) }
     // 原版 input value="${s.output_dir||''}" —— 预填实际路径
     var outDirDraft by remember { mutableStateOf(vm.settings["output_dir"] ?: "") }
 
@@ -240,8 +242,82 @@ fun SettingsScreen(
         Text("选择解析/下载使用的API类型", color = c.fgDim, fontSize = 10.sp,
             modifier = Modifier.padding(bottom = 12.dp))
 
-        // ---------- 缓存管理（原版 showCacheManage + 缓存管理按钮）----------
-        Style.H2("存储")
+        // ---------- 高级默认值（原版 .adv-toggle + 展开 .opt-list.compact）----------
+        // .adv-toggle{display:flex;align-items:center;gap:6px;padding:8px 0;font-size:12px;color:var(--fg-dim)}
+        Row(
+            Modifier.fillMaxWidth().clickable { showAdv = !showAdv }.padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(if (showAdv) "▼" else "▶", color = c.fgDim, fontSize = 10.sp)
+            Text("高级默认值", color = c.fgDim, fontSize = 12.sp)
+        }
+        if (showAdv) {
+            // .opt-list.compact{background:card-bg;border:1px solid card-border;border-radius:10px;overflow:hidden}
+            Column(
+                Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(c.cardBg)
+                    .border(1.dp, c.cardBorder, RoundedCornerShape(10.dp))
+                    .padding(bottom = 12.dp),
+            ) {
+                listOf(
+                    "skipSubtitle" to "跳过字幕",
+                    "skipCover" to "跳过封面",
+                    "skipAi" to "跳过AI字幕",
+                    "skipMux" to "跳过混流",
+                    "downloadDanmaku" to "附带弹幕",
+                    "videoAscending" to "视频升序",
+                    "audioAscending" to "音频升序",
+                    "forceHttp" to "强制HTTP",
+                ).forEach { (key, label) ->
+                    // .opt-list.compact .opt-item{border-radius:0;border-bottom:1px solid border-light;padding:10px 12px}
+                    Style.CheckRow(
+                        label = label,
+                        checked = vm.settings[key] == "true",
+                        onCheckedChange = { vm.saveSetting(key, if (it) "true" else "false") },
+                    )
+                }
+                // 任务间隔(秒)：<input type=number min=0 max=60>
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("任务间隔(秒)", color = c.fg, fontSize = 11.sp)
+                    Style.Input(
+                        value = vm.settings["delayPerPage"] ?: "0",
+                        onValueChange = { v -> vm.saveSetting("delayPerPage", v.filter { it.isDigit() }.take(2)) },
+                        modifier = Modifier.width(60.dp),
+                    )
+                }
+                // 四个命名模板（原版在高级区内，不在外层）
+                Column(Modifier.padding(horizontal = 12.dp)) { PatternRow(vm, "普通视频命名模板", "filePattern", "{pageTitle}") }
+                Column(Modifier.padding(horizontal = 12.dp)) { PatternRow(vm, "多P视频命名模板", "filePatternMultiPage", "{pageTitle} P{pageNumber}") }
+                Column(Modifier.padding(horizontal = 12.dp)) { PatternRow(vm, "合集视频命名模板", "filePatternCollection", "{collectionIndex}. {pageTitle}") }
+                Column(Modifier.padding(horizontal = 12.dp)) { PatternRow(vm, "合集多P命名模板", "filePatternCollectionMultiPage", "{collectionIndex}. {videoTitle} P{pageNumber}") }
+                Text(
+                    "可用变量：{videoTitle} {pageTitle} {pageNumber} {collectionIndex} {bvid} {ownerMid}",
+                    color = c.fgDim, fontSize = 10.sp,
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp),
+                )
+            }
+        }
+
+        // 原版 .switch-row：退出时清理已完成任务（clearOnExit）
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("退出时清理已完成任务", color = c.fg, fontSize = 12.5.sp)
+                Text("应用退出时自动移除已完成的任务记录", color = c.fgDim, fontSize = 10.sp)
+            }
+            Style.Switch(
+                checked = vm.settings["clearOnExit"] == "true",
+                onCheckedChange = { vm.saveSetting("clearOnExit", if (it) "true" else "false") },
+            )
+        }
+
+        // ---------- 缓存管理（原版 <h2>缓存管理</h2>）----------
+        Style.H2("缓存管理")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             Style.Button("缓存管理", { vm.loadCacheSizes(); showCache = true }, fontSize = 12.sp)
             if (showCache) Style.Button("清理缓存", { vm.clearCache("cache") }, kind = Style.Kind.Danger, fontSize = 12.sp)
@@ -251,39 +327,6 @@ fun SettingsScreen(
             Text(
                 "图片缓存：${fmtBytes(vm.cacheSizes["cache"] ?: 0L)}   日志：${fmtBytes(vm.cacheSizes["logs"] ?: 0L)}",
                 color = c.fgDim, fontSize = 11.sp,
-            )
-        }
-
-        // ---------- 文件名模板 ----------
-        SectionTitle("文件名模板")
-        PatternRow(vm, "单P", "filePattern", "{pageTitle}")
-        PatternRow(vm, "多P", "filePatternMultiPage", "{pageTitle} P{pageNumber}")
-        PatternRow(vm, "合集", "filePatternCollection", "{collectionIndex}. {pageTitle}")
-        PatternRow(vm, "合集多P", "filePatternCollectionMultiPage", "{collectionIndex}. {videoTitle} P{pageNumber}")
-        Text(
-            "可用变量：{videoTitle} {pageTitle} {pageNumber} {collectionIndex} {bvid} {ownerMid}",
-            color = c.fgDim, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
-        )
-
-        // ---------- 开关 ----------
-        SectionTitle("选项")
-        listOf(
-            "skipSubtitle" to "跳过字幕",
-            "skipCover" to "跳过封面",
-            "skipAi" to "跳过AI字幕",
-            "skipMux" to "跳过混流",
-            "downloadDanmaku" to "附带弹幕",
-            "videoAscending" to "视频升序",
-            "audioAscending" to "音频升序",
-            "forceHttp" to "强制HTTP",
-            "check_update" to "检查更新",
-        ).forEach { (key, label) ->
-            // .switch-row：真开关滑块，不是"开/关"文字胶囊
-            // 原版高级默认值组用 .opt-item 复选框（不是滑块）
-            Style.CheckRow(
-                label = label,
-                checked = vm.settings[key] == "true",
-                onCheckedChange = { vm.saveSetting(key, if (it) "true" else "false") },
             )
         }
 
@@ -299,6 +342,17 @@ fun SettingsScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
             Style.Button(if (showDebug) "收起日志" else "查看日志", { showDebug = !showDebug }, fontSize = 11.sp)
             if (showDebug) Style.Button("清空", { vm.clearDebugLogs() }, kind = Style.Kind.Danger, fontSize = 11.sp)
+        }
+        // 原版 .switch-row：启动时检查更新（check_update 默认 true）
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("启动时检查更新", color = c.fg, fontSize = 12.5.sp)
+                Text("启动后静默检查 GitHub 新版本", color = c.fgDim, fontSize = 10.sp)
+            }
+            Style.Switch(
+                checked = (vm.settings["check_update"] ?: "true") == "true",
+                onCheckedChange = { vm.saveSetting("check_update", if (it) "true" else "false") },
+            )
         }
 
         AnimatedVisibility(
