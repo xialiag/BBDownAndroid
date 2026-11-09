@@ -383,6 +383,20 @@ internal fun bridgeGetCacheSizes(): Map<String, Long> = runCatching {
     )
 }.getOrDefault(emptyMap())
 
+/** 查询 GitHub 最新版本号（原版 checkUpdateNow）；失败返回 null */
+internal fun bridgeFetchLatestVersion(): String? = runCatching {
+    val body = com.bbdown.app.core.Http.get(
+        "https://api.github.com/repos/xialiag/BBDownAndroid/releases/latest",
+    )
+    org.json.JSONObject(body).optString("tag_name").removePrefix("v").ifEmpty { null }
+}.getOrNull()
+
+/** 崩溃日志文件个数（原版 getLogStats.crashCount） */
+internal fun bridgeGetCrashLogCount(): Int {
+    val dir = java.io.File(BBDownApp.instance.getExternalFilesDir(null), "logs")
+    return (dir.listFiles() ?: emptyArray()).count { it.name.startsWith("crash") }
+}
+
 /** 调试服务器状态与地址（原版 getDebugServerUrl） */
 internal fun bridgeGetDebugServerUrl(): Pair<Boolean, String> =
     com.bbdown.app.core.DebugServer.isRunning() to

@@ -221,6 +221,9 @@ class AppViewModel : ViewModel() {
     // ==================== 调试/诊断 ====================
     var debugLogs by mutableStateOf("")
     var crashLogs by mutableStateOf<List<Triple<String, Long, Long>>>(emptyList())
+    /** 日志统计（原版 getLogStats）：调试日志行数 / 崩溃日志个数 */
+    var debugLogCount by mutableStateOf(0)
+    var crashLogCount by mutableStateOf(0)
 
     private var pollJob: Job? = null
 
@@ -1084,6 +1087,25 @@ class AppViewModel : ViewModel() {
 
     fun loadDebugLogs() = viewModelScope.launch {
         debugLogs = runCatching { withContext(Dispatchers.IO) { bridgeGetDebugLogs() } }.getOrDefault("")
+        debugLogCount = debugLogs.lines().count { it.isNotBlank() }
+    }
+
+    /** 检查 GitHub 是否有新版本（原版 checkUpdateNow） */
+    fun checkUpdateNow() = viewModelScope.launch {
+        toast("正在检查更新…")
+        val latest = runCatching { withContext(Dispatchers.IO) { bridgeFetchLatestVersion() } }.getOrNull()
+        val current = "2.1.0"
+        when {
+            latest == null -> toast("检查更新失败，请检查网络", true)
+            latest != current -> toast("发现新版本 v$latest（当前 v$current）")
+            else -> toast("已是最新版本 v$current")
+        }
+    }
+
+    /** 刷新崩溃日志数量（原版 loadLogStats） */
+    fun refreshLogStats() = viewModelScope.launch {
+        val c = runCatching { withContext(Dispatchers.IO) { bridgeGetCrashLogCount() } }.getOrDefault(0)
+        crashLogCount = c
     }
 
     fun clearDebugLogs() = viewModelScope.launch {

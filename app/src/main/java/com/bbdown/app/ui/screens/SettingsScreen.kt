@@ -81,7 +81,7 @@ fun SettingsScreen(
     // 原版 input value="${s.output_dir||''}" —— 预填实际路径
     var outDirDraft by remember { mutableStateOf(vm.settings["output_dir"] ?: "") }
 
-    LaunchedEffect(Unit) { vm.loadApiType(); vm.loadDebugServerUrl(); vm.loadCacheSizes() }
+    LaunchedEffect(Unit) { vm.loadApiType(); vm.loadDebugServerUrl(); vm.loadCacheSizes(); vm.refreshLogStats() }
     // 调试服务器开关切换后刷新地址（原版 setTimeout(updateDebugServerUrl, 600)）
     LaunchedEffect(vm.settings["debug_server"]) {
         kotlinx.coroutines.delay(600)
@@ -358,9 +358,16 @@ fun SettingsScreen(
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
-            Style.Button(if (showDebug) "收起日志" else "查看日志", { showDebug = !showDebug }, fontSize = 11.sp)
+            // 原版按钮文案固定为「查看调试日志」
+            Style.Button(if (showDebug) "收起调试日志" else "查看调试日志",
+                { showDebug = !showDebug; if (showDebug) vm.loadDebugLogs() }, fontSize = 11.sp)
             if (showDebug) Style.Button("清空", { vm.clearDebugLogs() }, kind = Style.Kind.Danger, fontSize = 11.sp)
         }
+        // 原版 debug-log-count-line（font-size:11px;margin-top:6px）
+        Text(
+            if (vm.debugLogCount > 0) "调试日志: ${vm.debugLogCount} 条" else "调试日志: 0 条",
+            color = c.fgDim, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp),
+        )
         // 原版 .switch-row：启动时检查更新（check_update 默认 true）
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -395,8 +402,12 @@ fun SettingsScreen(
             }
         }
 
-        // ---------- 崩溃日志（原版 h2 崩溃日志 + 查看崩溃日志 按钮）----------
+        // ---------- 崩溃日志（原版 h2 崩溃日志 → crash-log-count-line → 查看崩溃日志）----------
         Style.H2("崩溃日志")
+        Text(
+            "崩溃日志: ${vm.crashLogCount} 个", color = c.fgDim, fontSize = 11.sp,
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             Style.Button("查看崩溃日志", {
                 showCrash = !showCrash
@@ -430,11 +441,12 @@ fun SettingsScreen(
             }
         }
 
-        // ---------- 关于 ----------
-        SectionTitle("关于")
-        Text("BBDown — B站视频下载器", color = c.fg, fontSize = 12.sp)
-        Text("基于 BBDown 移植 · Jetpack Compose 重写", color = c.fgDim, fontSize = 10.5.sp,
-            modifier = Modifier.padding(top = 2.dp, bottom = 24.dp))
+        // ---------- 更新（原版 <h2>更新</h2> + 检查更新按钮；「启动时检查更新」switch 已在上方）----------
+        Style.H2("更新")
+        Row(modifier = Modifier.fillMaxWidth()) {
+            Style.Button("检查更新", { vm.checkUpdateNow() }, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(8.dp))
     }
 }
 
