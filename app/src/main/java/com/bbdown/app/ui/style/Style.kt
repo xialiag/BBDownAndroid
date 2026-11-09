@@ -192,9 +192,11 @@ object Style {
         val shape = RoundedCornerShape(8.dp)
         var m = modifier.fillMaxWidth()
         if (height != null) m = m.height(height)
+        // CSS input{padding:9px 10px;border:1px} 的 border 占布局（content-box），
+        // Compose 的 border 只绘制不占尺寸 → 垂直额外 +1dp 补偿上下边框（实测 base 35.6 vs 33.8dp）
         Box(
             m.clip(shape).background(c.bgInput).border(1.dp, c.borderLight, shape)
-                .padding(horizontal = 10.dp, vertical = 9.dp),
+                .padding(horizontal = 10.dp, vertical = 10.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
             if (value.isEmpty() && placeholder.isNotEmpty()) {
@@ -247,7 +249,8 @@ object Style {
         Box(
             m.clip(RoundedCornerShape(8.dp)).background(bg).border(1.dp, bd, RoundedCornerShape(8.dp))
                 .then(if (enabled) Modifier.clickable(interactionSource = interaction, indication = null, onClick = onClick) else Modifier)
-                .padding(horizontal = padH, vertical = padV),
+                // CSS: .btn-sec 有 border:1px 且占布局，.btn-primary 无边框；Compose border 不占尺寸
+                .padding(horizontal = padH, vertical = if (kind == Kind.Secondary) padV + 1.dp else padV),
             contentAlignment = Alignment.Center,
         ) {
             Text(text, color = if (enabled) fg else fg.copy(alpha = 0.35f), fontSize = fontSize,

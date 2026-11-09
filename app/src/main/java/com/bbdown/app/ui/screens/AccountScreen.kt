@@ -505,17 +505,18 @@ private fun LoginView(vm: AppViewModel) {
                 Style.Button("刷新二维码", { vm.startQrLogin(vm.loginMode) }, fontSize = 12.sp)
             }
           }
-        }
-        // .login-switch-hint
-        Row(
-            Modifier.fillMaxWidth().padding(top = 14.dp),
+          // .login-switch-hint{text-align:center;padding:14px 0 2px;font-size:12px;line-height:1.6}
+          // 原版此块在 .login-section 内部（wv17_app.js L2426），不在卡片外
+          Row(
+            Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 2.dp),
             horizontalArrangement = Arrangement.Center,
-        ) {
+          ) {
             Text(
                 "使用${if (mode == "web") "TV版授权" else "网页版登录"}登录 →",
                 color = c.accent, fontSize = 12.sp, fontWeight = FontWeight.Medium,
                 modifier = Modifier.clickable { vm.switchLoginMode() },
             )
+          }
         }
     }
 }
