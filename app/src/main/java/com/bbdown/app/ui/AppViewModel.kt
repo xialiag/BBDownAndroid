@@ -769,6 +769,8 @@ class AppViewModel : ViewModel() {
     var qrImage by mutableStateOf("")
     /** 二维码状态文字 */
     var qrStatus by mutableStateOf("等待生成二维码…")
+    /** 二维码对应的授权页 URL（原版 _webQrAuthUrl / _tvQrAuthUrl），供「跳转B站确认」使用 */
+    var qrAuthUrl by mutableStateOf("")
     var qrLoading by mutableStateOf(false)
     private var qrPollJob: Job? = null
     private var currentQrKey = ""
@@ -787,12 +789,27 @@ class AppViewModel : ViewModel() {
                 }
                 qrImage = if (info.image.startsWith("data:")) info.image else "data:image/png;base64,${info.image}"
                 currentQrKey = if (mode == "web") info.qrcodeKey else info.url
-                qrStatus = "等待扫码…"
+                qrAuthUrl = info.url
+                // 原版：二维码就绪后 status = '请使用手机APP扫码'
+                qrStatus = "请使用手机APP扫码"
                 qrLoading = false
                 pollQr(mode, currentQrKey)
             } catch (e: Exception) {
                 qrStatus = "二维码生成失败：${e.message}"
                 qrLoading = false
+            }
+        }
+    }
+
+    /** 拉起 B 站 App 授权（原版 openBiliApp） */
+    fun openBiliApp() {
+        if (qrAuthUrl.isEmpty()) { toast("请先等待二维码生成", true); return }
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { bridgeOpenBiliApp(qrAuthUrl) }.getOrDefault("hint") }
+            when (r) {
+                "auth" -> toast("已跳转到B站授权页面，请确认授权")
+                "fallback" -> toast("未检测到B站App，已跳转网页授权", true)
+                else -> toast("打开失败，请手动扫码", true)
             }
         }
     }
@@ -820,7 +837,7 @@ class AppViewModel : ViewModel() {
                     }
                     86038 -> { qrStatus = "二维码已过期，请刷新"; return@launch }
                     86090 -> qrStatus = "已扫码，请在手机上确认"
-                    86101 -> qrStatus = "等待扫码…"
+                    86101 -> qrStatus = "请使用手机APP扫码"
                 }
             }
         }

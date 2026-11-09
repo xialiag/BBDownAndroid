@@ -287,6 +287,29 @@ internal fun bridgeCheckCollection(bvid: String): CollectionInfo? = runCatching 
     CollectionInfo(col.seasonId, col.title, col.mid, col.type, list)
 }.getOrNull()
 
+/**
+ * 拉起 B 站 App 到授权页（原版 openBiliApp）。
+ * 返回 "auth"=已跳转授权页 / "opened"=已打开 App / "fallback"=无 App 已回退浏览器。
+ */
+internal fun bridgeOpenBiliApp(authUrl: String): String {
+    val ctx = BBDownApp.instance
+    if (authUrl.isEmpty()) return "hint"
+    // 1) 尝试 bilibili:// scheme 直达授权页
+    val deep = android.content.Intent(
+        android.content.Intent.ACTION_VIEW,
+        android.net.Uri.parse("bilibili://browser?url=" + android.net.Uri.encode(authUrl)),
+    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    val canDeep = ctx.packageManager.resolveActivity(deep, 0) != null
+    // 2) 兜底：http(s) 由浏览器打开
+    val web = android.content.Intent(
+        android.content.Intent.ACTION_VIEW, android.net.Uri.parse(authUrl),
+    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    return runCatching {
+        if (canDeep) { ctx.startActivity(deep); "auth" }
+        else { ctx.startActivity(web); "fallback" }
+    }.getOrDefault("hint")
+}
+
 /** 打开本地文件（调用系统应用） */
 internal fun bridgeOpenFile(path: String) = runCatching {
     val ctx = BBDownApp.instance
