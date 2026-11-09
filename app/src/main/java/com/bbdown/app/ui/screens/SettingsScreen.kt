@@ -73,7 +73,6 @@ fun SettingsScreen(
     onRequestBatteryExempt: () -> Unit = {},
 ) {
     val c = AppTheme.colors
-    var showDebug by remember { mutableStateOf(false) }
     var showCrash by remember { mutableStateOf(false) }
     var showCache by remember { mutableStateOf(false) }
     // 原版 state._showSetAdv 默认 falsy → 高级默认值默认折叠（▶）
@@ -87,8 +86,11 @@ fun SettingsScreen(
         kotlinx.coroutines.delay(600)
         vm.loadDebugServerUrl()
     }
-    LaunchedEffect(showDebug) {
-        if (showDebug) vm.loadDebugLogs()
+
+    // 原版 showDebugLogs 是独立子页（tabs 条显示「调试日志」返回头）
+    if (vm.debugLogView) {
+        DebugLogPage(vm)
+        return
     }
 
     Column(
@@ -147,13 +149,12 @@ fun SettingsScreen(
         FieldLabel("下载目录")
         Style.Input(value = outDirDraft, onValueChange = { outDirDraft = it; vm.saveSetting("output_dir", it) },
             placeholder = "应用私有目录")
-        Spacer(Modifier.height(6.dp))
-        // 原版提示是两行（…Android 11+ 可直接写入）<br>如需保存到公共目录(如 Movies/)…
+        // 实测原版「输入框底→说明文字顶」= 7.6dp（原 Spacer6 + top5 = 11dp 偏大）
         Text(
             "默认使用应用私有存储（无需权限，Android 11+ 可直接写入）\n" +
                 "如需保存到公共目录(如 Movies/)，需授予「所有文件访问权限」",
             color = c.fgDim, fontSize = 10.5.sp, lineHeight = 16.sp,
-            modifier = Modifier.padding(top = 5.dp),
+            modifier = Modifier.padding(top = 7.5.dp),
         )
         Spacer(Modifier.height(14.dp))
 
@@ -362,14 +363,13 @@ fun SettingsScreen(
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
-            // 原版按钮文案固定为「查看调试日志」
-            Style.Button(if (showDebug) "收起调试日志" else "查看调试日志",
-                { showDebug = !showDebug; if (showDebug) vm.loadDebugLogs() }, fontSize = 11.sp)
-            if (showDebug) Style.Button("清空", { vm.clearDebugLogs() }, kind = Style.Kind.Danger, fontSize = 11.sp)
+            // 原版「查看调试日志」打开独立子页（showDebugLogs），非行内展开
+            Style.Button("查看调试日志",
+                { vm.loadDebugLogs(); vm.debugLogView = true }, fontSize = 11.sp)
         }
         // 原版 debug-log-count-line（font-size:11px;margin-top:6px）
         Text(
-            if (vm.debugLogCount > 0) "调试日志: ${vm.debugLogCount} 条" else "调试日志: 0 条",
+            "调试日志: ${vm.debugLogCount} 条",
             color = c.fgDim, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp),
         )
         // 原版 .switch-row：启动时检查更新（check_update 默认 true）
@@ -382,28 +382,6 @@ fun SettingsScreen(
                 checked = (vm.settings["check_update"] ?: "true") == "true",
                 onCheckedChange = { vm.saveSetting("check_update", if (it) "true" else "false") },
             )
-        }
-
-        AnimatedVisibility(
-            visible = showDebug,
-            enter = expandVertically(tween(240)) + fadeIn(tween(180)),
-            exit = shrinkVertically(tween(200)) + fadeOut(tween(140)),
-        ) {
-            Box(
-                Modifier.fillMaxWidth().heightIn(max = 380.dp)
-                    .clip(RoundedCornerShape(Dimens.radiusMd))
-                    .background(c.bgInput)
-                    .padding(10.dp),
-            ) {
-                Text(
-                    vm.debugLogs.ifEmpty { "（暂无日志）" },
-                    color = c.fgDim,
-                    fontSize = 9.5.sp,
-                    fontFamily = com.bbdown.app.ui.theme.MonoFamily,
-                    lineHeight = 13.sp,
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                )
-            }
         }
 
         // ---------- 崩溃日志（原版 h2 崩溃日志 → crash-log-count-line → 查看崩溃日志）----------
@@ -577,14 +555,53 @@ fun HelpScreen(vm: AppViewModel) {
 }
 
 /** 帮助页分区：h2 标题 + 逐行 p（原版结构，无卡片） */
+/**
+ * 调试日志子页（原版 showDebugLogs）：
+ *   subHeader('调试日志') + .lead「共 N 条日志」 + .btn-row(刷新/保存到文件/清除)
+ *   + pre.debug-log-view{background:--bg;border:1px solid card-border;border-radius:8px;
+ *     padding:12px;mono 11px;line-height:1.6;max-height:60vh;min-height:200px}
+ */
+@Composable
+private fun DebugLogPage(vm: AppViewModel) {
+    val c = AppTheme.colors
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).page()) {
+        Style.Lead("共 ${vm.debugLogCount} 条日志")
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Style.Button("刷新", { vm.loadDebugLogs() }, fontSize = 12.sp)
+            Style.Button("保存到文件", { vm.saveDebugLogsToFile() }, fontSize = 12.sp)
+            Style.Button("清除", { vm.clearDebugLogs() }, fontSize = 12.sp)
+        }
+        Box(
+            Modifier.fillMaxWidth().heightIn(min = 200.dp, max = 480.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(c.bg)
+                .border(1.dp, c.cardBorder, RoundedCornerShape(8.dp))
+                .padding(12.dp),
+        ) {
+            Text(
+                vm.debugLogs.ifEmpty { "(无日志)" },
+                color = if (vm.debugLogs.isEmpty()) c.fgDim else c.fg,
+                fontSize = 11.sp,
+                fontFamily = com.bbdown.app.ui.theme.MonoFamily,
+                lineHeight = 17.6.sp,
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            )
+        }
+    }
+}
+
 @Composable
 private fun HelpSection(title: String, lines: List<String>) {
     val c = AppTheme.colors
     Column {
         Style.H2(title)
+        // .view p{font-size:13px;margin:6px 0}：相邻 p 的 6dp 上下 margin 合并 → 行间 6dp
         lines.forEach { line ->
-            Text(line, color = c.fg, fontSize = 13.sp, lineHeight = 20.sp,
-                modifier = Modifier.padding(bottom = 6.dp))
+            Text(line, color = c.fg, fontSize = 13.sp,
+                modifier = Modifier.padding(vertical = 3.dp))
         }
     }
 }

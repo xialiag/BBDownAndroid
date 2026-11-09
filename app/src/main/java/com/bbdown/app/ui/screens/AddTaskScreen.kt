@@ -6,7 +6,13 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -289,38 +295,30 @@ fun AddTaskScreen(vm: AppViewModel) {
 
                     // 流选择（已解析到具体流时）
                     vm.playInfo?.let { play ->
+                        // 视频/音频流：单选项，按索引判定（VideoTrack.id 是画质 ID，同画质多条编码会重复）
                         if (play.videos.isNotEmpty()) {
                             SectionTitle("视频流 (${play.videos.size})")
-                            play.videos.take(8).forEach { v ->
-                                val label = listOfNotNull(v.dfn, v.res, v.codecs, v.bandwidth.takeIf { it > 0 }?.let { "${it}kbps" }).joinToString(" · ")
-                                val sel = vm.selectedVideoId == v.id
-                                PressableBox(
-                                    onClick = { vm.selectVideo(v.id) },
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
-                                        .clip(RoundedCornerShape(Dimens.radiusSm))
-                                        .background(if (sel) c.bgActive else c.bgInput)
-                                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                                ) {
-                                    Text(label, color = if (sel) c.accent else c.fg, fontSize = 11.sp,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
+                            StreamList(
+                                items = play.videos.take(8).map { v ->
+                                    listOfNotNull(
+                                        v.dfn, v.res, v.codecs,
+                                        v.bandwidth.takeIf { it > 0 }?.let { "${it}kbps" },
+                                    ).joinToString(" · ")
+                                },
+                                selectedIndex = vm.selectedVideoIndex,
+                                onSelect = { vm.selectVideoIndex(it) },
+                            )
                         }
                         if (play.audios.isNotEmpty()) {
                             SectionTitle("音频流 (${play.audios.size})")
-                            play.audios.take(6).forEach { a ->
-                                val label = listOfNotNull(a.codecs, a.bandwidth.takeIf { it > 0 }?.let { "${it}kbps" }).joinToString(" · ")
-                                val sel = vm.selectedAudioId == a.id
-                                PressableBox(
-                                    onClick = { vm.selectAudio(a.id) },
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
-                                        .clip(RoundedCornerShape(Dimens.radiusSm))
-                                        .background(if (sel) c.bgActive else c.bgInput)
-                                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                                ) {
-                                    Text(label, color = if (sel) c.accent else c.fg, fontSize = 11.sp)
-                                }
-                            }
+                            StreamList(
+                                items = play.audios.take(6).map { a ->
+                                    listOfNotNull(a.codecs, a.bandwidth.takeIf { it > 0 }?.let { "${it}kbps" })
+                                        .joinToString(" · ")
+                                },
+                                selectedIndex = vm.selectedAudioIndex,
+                                onSelect = { vm.selectAudioIndex(it) },
+                            )
                         }
                     }
 
@@ -337,22 +335,27 @@ fun AddTaskScreen(vm: AppViewModel) {
                         enter = expandVertically(tween(220)) + fadeIn(tween(160)),
                         exit = shrinkVertically(tween(180)) + fadeOut(tween(140)),
                     ) {
-                        Column {
-                            listOf(
-                                "skipSubtitle" to "跳过字幕",
-                                "skipCover" to "跳过封面",
-                                "skipAi" to "跳过AI字幕",
-                                "skipMux" to "跳过混流",
-                                "downloadDanmaku" to "附带弹幕",
-                                "forceHttp" to "强制HTTP",
-                            ).forEach { (key, label) ->
-                                val on = vm.settings[key] == "true"
-                                Row(
-                                    Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(label, color = c.fg, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                                    Pill(if (on) "开" else "关", on, { vm.saveSetting(key, if (on) "false" else "true") })
+                        // 与设置页「高级默认值」一致的卡片列表：
+                        // .opt-list.compact{card-bg;border;radius 10;overflow hidden} + 分隔线 opt-item
+                        Column(Modifier.padding(top = 8.dp)) {
+                            OptionCard {
+                                listOf(
+                                    "skipSubtitle" to "跳过字幕",
+                                    "skipCover" to "跳过封面",
+                                    "skipAi" to "跳过AI字幕",
+                                    "skipMux" to "跳过混流",
+                                    "downloadDanmaku" to "附带弹幕",
+                                    "forceHttp" to "强制HTTP",
+                                ).forEachIndexed { i, (key, label) ->
+                                    OptionRow(
+                                        label = label,
+                                        checked = vm.settings[key] == "true",
+                                        last = i == 5,
+                                        onToggle = {
+                                            val on = vm.settings[key] == "true"
+                                            vm.saveSetting(key, if (on) "false" else "true")
+                                        },
+                                    )
                                 }
                             }
                         }
@@ -448,5 +451,104 @@ fun AddTaskScreen(vm: AppViewModel) {
         }
 
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+/**
+ * 流列表（单选）：与设置页「高级默认值」一致的卡片列表样式
+ * （.opt-list.compact：card-bg 圆角容器 + 分隔线 + 选中项 accent）
+ */
+@Composable
+private fun StreamList(items: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit) {
+    val c = AppTheme.colors
+    Column(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(c.cardBg)
+            .border(1.dp, c.cardBorder, RoundedCornerShape(10.dp)),
+    ) {
+        items.forEachIndexed { i, label ->
+            val sel = i == selectedIndex
+            Row(
+                Modifier.fillMaxWidth()
+                    .clickable { onSelect(i) }
+                    .background(if (sel) c.bgActive else Color.Transparent)
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.size(14.dp).clip(CircleShape)
+                        .background(if (sel) c.accent else Color.Transparent)
+                        .border(1.5.dp, if (sel) c.accent else c.borderLight, CircleShape),
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    label, color = if (sel) c.accent else c.fg, fontSize = 11.5.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            if (i != items.lastIndex) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+            }
+        }
+    }
+}
+
+/** `.opt-list.compact{background:card-bg;border:1px solid card-border;border-radius:10px;overflow:hidden}` */
+@Composable
+private fun OptionCard(content: @Composable () -> Unit) {
+    val c = AppTheme.colors
+    Column(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(c.cardBg)
+            .border(1.dp, c.cardBorder, RoundedCornerShape(10.dp)),
+    ) { content() }
+}
+
+/**
+ * `.opt-item{display:flex;align-items:center;gap:10px;padding:10px 12px}` +
+ * `.checkbox{16x16;border:2px solid border-light;border-radius:3px;background:bg-input}`（勾选 = accent 底 + 白勾）
+ */
+@Composable
+private fun OptionRow(label: String, checked: Boolean, last: Boolean, onToggle: () -> Unit) {
+    val c = AppTheme.colors
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().clickable { onToggle() }
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(16.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(if (checked) c.accent else c.bgInput)
+                    .border(2.dp, if (checked) c.accent else c.borderLight, RoundedCornerShape(3.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (checked) {
+                    // 白色对勾
+                    SvgCheck(Modifier.size(10.dp), Color.White)
+                }
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(label, color = c.fg, fontSize = 13.sp)
+        }
+        if (!last) Box(Modifier.fillMaxWidth().height(1.dp).background(c.borderLight))
+    }
+}
+
+/** 白色对勾（原版 .checkbox:checked::after 的勾角） */
+@Composable
+private fun SvgCheck(modifier: Modifier = Modifier, color: Color) {
+    Canvas(modifier) {
+        val path = Path().apply {
+            moveTo(size.width * 0.12f, size.height * 0.52f)
+            lineTo(size.width * 0.40f, size.height * 0.80f)
+            lineTo(size.width * 0.88f, size.height * 0.22f)
+        }
+        drawPath(path, color, style = Stroke(width = size.minDimension * 0.22f,
+            cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }

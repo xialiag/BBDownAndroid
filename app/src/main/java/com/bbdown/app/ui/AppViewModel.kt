@@ -178,6 +178,9 @@ class AppViewModel : ViewModel() {
     var selectedPages = mutableStateListOf<Int>()
     var selectedVideoId by mutableStateOf("")
     var selectedAudioId by mutableStateOf("")
+    /** 流选中索引（VideoTrack.id 是画质 ID，同一画质多条编码会重复，不能用 id 做唯一标识） */
+    var selectedVideoIndex by mutableStateOf(0)
+    var selectedAudioIndex by mutableStateOf(0)
     var addTaskLoading by mutableStateOf(false)
     var addTaskError by mutableStateOf<String?>(null)
 
@@ -223,6 +226,8 @@ class AppViewModel : ViewModel() {
     var crashLogs by mutableStateOf<List<Triple<String, Long, Long>>>(emptyList())
     /** 日志统计（原版 getLogStats）：调试日志行数 / 崩溃日志个数 */
     var debugLogCount by mutableStateOf(0)
+    /** 设置页是否进入「调试日志」子页（原版 showDebugLogs 是独立页，非行内展开） */
+    var debugLogView by mutableStateOf(false)
     var crashLogCount by mutableStateOf(0)
 
     private var pollJob: Job? = null
@@ -373,6 +378,7 @@ class AppViewModel : ViewModel() {
     fun clearAddTaskState() {
         parsedUrl = null; videoInfo = null; playInfo = null
         selectedPages.clear(); selectedVideoId = ""; selectedAudioId = ""
+        selectedVideoIndex = 0; selectedAudioIndex = 0
         addTaskError = null; batchResults = emptyList(); batchErrors = emptyList()
     }
 
@@ -401,8 +407,10 @@ class AppViewModel : ViewModel() {
                 playInfo = runCatching { withContext(Dispatchers.IO) { bridgeGetPlayInfo(result) } }.getOrNull()
                 // 原版：解析后自动检测合集
                 detectCollection(result.info.bvid.ifEmpty { parts[0] })
-                selectedVideoId = playInfo?.videos?.firstOrNull { it.codecs.contains("avc") }?.id
-                    ?: playInfo?.videos?.firstOrNull()?.id ?: ""
+                selectedVideoIndex = playInfo?.videos?.indexOfFirst { it.codecs.contains("avc") }
+                    ?.takeIf { it >= 0 } ?: 0
+                selectedVideoId = playInfo?.videos?.getOrNull(selectedVideoIndex)?.id ?: ""
+                selectedAudioIndex = 0
                 selectedAudioId = playInfo?.audios?.firstOrNull()?.id ?: ""
             }
         } catch (e: Exception) {
@@ -622,8 +630,15 @@ class AppViewModel : ViewModel() {
         if (all) selectedPages.addAll(pages)
     }
 
-    fun selectVideo(id: String) { selectedVideoId = id }
-    fun selectAudio(id: String) { selectedAudioId = id }
+    fun selectVideoIndex(i: Int) {
+        selectedVideoIndex = i
+        selectedVideoId = playInfo?.videos?.getOrNull(i)?.id ?: ""
+    }
+
+    fun selectAudioIndex(i: Int) {
+        selectedAudioIndex = i
+        selectedAudioId = playInfo?.audios?.getOrNull(i)?.id ?: ""
+    }
 
     /** 提交下载任务 */
     fun submitDownload() = viewModelScope.launch {
@@ -1100,6 +1115,14 @@ class AppViewModel : ViewModel() {
             latest != current -> toast("发现新版本 v$latest（当前 v$current）")
             else -> toast("已是最新版本 v$current")
         }
+    }
+
+    /** 保存调试日志到文件（原版 saveLogsToFile） */
+    fun saveDebugLogsToFile() = viewModelScope.launch {
+        val path = runCatching {
+            withContext(Dispatchers.IO) { bridgeSaveDebugLogs(debugLogs) }
+        }.getOrNull()
+        if (path != null) toast("日志已保存") else toast("保存失败", true)
     }
 
     /** 刷新崩溃日志数量（原版 loadLogStats） */

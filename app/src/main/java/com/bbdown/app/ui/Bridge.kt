@@ -391,6 +391,34 @@ internal fun bridgeFetchLatestVersion(): String? = runCatching {
     org.json.JSONObject(body).optString("tag_name").removePrefix("v").ifEmpty { null }
 }.getOrNull()
 
+/** 把调试日志保存到公共 Downloads（原版 saveLogsToFile），返回路径或 null */
+internal fun bridgeSaveDebugLogs(content: String): String? = runCatching {
+    val ctx = BBDownApp.instance
+    val name = "bbdown-debug-" + java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US)
+        .format(java.util.Date()) + ".log"
+    if (android.os.Build.VERSION.SDK_INT >= 29) {
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+            put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
+                android.os.Environment.DIRECTORY_DOWNLOADS)
+        }
+        val uri = ctx.contentResolver.insert(
+            android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values,
+        ) ?: return null
+        ctx.contentResolver.openOutputStream(uri)?.use { it.write(content.toByteArray()) }
+        uri.toString()
+    } else {
+        val f = java.io.File(
+            android.os.Environment.getExternalStoragePublicDirectory(
+                android.os.Environment.DIRECTORY_DOWNLOADS,
+            ), name,
+        )
+        f.writeText(content)
+        f.absolutePath
+    }
+}.getOrNull()
+
 /** 崩溃日志文件个数（原版 getLogStats.crashCount） */
 internal fun bridgeGetCrashLogCount(): Int {
     val dir = java.io.File(BBDownApp.instance.getExternalFilesDir(null), "logs")
