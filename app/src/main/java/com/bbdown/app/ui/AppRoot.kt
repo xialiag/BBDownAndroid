@@ -161,15 +161,20 @@ fun AppRoot(
                             label = "viewSwitch",
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                         ) { view ->
-                            Box(Modifier.fillMaxSize()) {
-                                when (view) {
-                                    View.Explorer -> ExplorerScreen(vm)
-                                    View.AddTask -> AddTaskScreen(vm)
-                                    View.Search -> SearchScreen(vm)
-                                    View.Account -> AccountScreen(vm)
-                                    View.Settings -> SettingsScreen(vm, onRequestAllFilesAccess, onRequestBatteryExempt)
-                                    View.Help -> HelpScreen(vm)
+                            // 原版 .editor-body::-webkit-scrollbar{width:8px} 占布局宽度，
+                            // 内容右界因此内缩到 1064px（实测）。用 Row 让滚动条真正占位。
+                            Row(Modifier.fillMaxSize()) {
+                                Box(Modifier.weight(1f).fillMaxHeight()) {
+                                    when (view) {
+                                        View.Explorer -> ExplorerScreen(vm)
+                                        View.AddTask -> AddTaskScreen(vm)
+                                        View.Search -> SearchScreen(vm)
+                                        View.Account -> AccountScreen(vm)
+                                        View.Settings -> SettingsScreen(vm, onRequestAllFilesAccess, onRequestBatteryExempt)
+                                        View.Help -> HelpScreen(vm)
+                                    }
                                 }
+                                EditorScrollbar(Modifier.fillMaxHeight())
                             }
                         }
                     }
@@ -442,6 +447,27 @@ fun SvgPath(d: String, color: Color, modifier: Modifier = Modifier) {
         },
         contentDescription = null, tint = color,
     )
+}
+
+/**
+ * 原版 `.editor-body::-webkit-scrollbar{width:8px}` + thumb `border-light` 圆角轨道的常驻滚动条。
+ * WebView 里它占布局宽度，使内容右边界内缩；Compose 的 verticalScroll 是覆盖式，
+ * 故这里用一个固定宽度条占位复刻视觉（也顺带把内容右界对齐原版）。
+ */
+@Composable
+private fun EditorScrollbar(modifier: Modifier = Modifier) {
+    val c = AppTheme.colors
+    // 实测原版滚动条占 18px ≈ 6.5dp，轨道居中
+    Box(modifier.width(7.dp), contentAlignment = Alignment.TopCenter) {
+        Box(
+            Modifier
+                .padding(top = 8.dp)
+                .width(4.dp)
+                .fillMaxHeight(0.45f)
+                .clip(RoundedCornerShape(4.dp))
+                .background(c.borderLight),
+        )
+    }
 }
 
 private const val TABS_BACK_PATH = "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20z"

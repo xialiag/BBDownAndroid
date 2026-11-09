@@ -130,11 +130,12 @@ fun SettingsScreen(
                         color = if (active) Color.White else c.fgDim,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
+                        // .theme-switch button{padding:6px 10px;border-radius:7px}
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(7.dp))
                             .background(if (active) c.accentBtn else Color.Transparent)
                             .clickable { vm.saveSetting("theme", v) }
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
                     )
                 }
             }
