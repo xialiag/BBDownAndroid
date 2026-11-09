@@ -362,14 +362,10 @@ private fun FavVideoList(vm: AppViewModel, folder: FavFolderItem) {
     val c = AppTheme.colors
     val state = vm.favList
     Column(Modifier.fillMaxSize().page()) {
+        // 返回头（subHeader）与「下载全部」动作已上移到 .tabs 常驻条
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Style.Button("← 返回", { vm.backFromFavFolder() }, kind = Style.Kind.Ghost, fontSize = 11.sp)
-            Spacer(Modifier.width(8.dp))
             Text(folder.title, color = c.fgBright, fontSize = 13.sp, fontWeight = FontWeight.Medium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            // 原版 downloadAllFav：一键下载整个收藏夹
-            Style.Button("下载全部", { vm.downloadAllFav() },
-                kind = Style.Kind.Primary, fontSize = 11.sp)
         }
         when {
             state.loading && state.items.isEmpty() -> LoadingRow("加载收藏夹视频…")
@@ -518,11 +514,8 @@ private fun LoginView(vm: AppViewModel) {
 private fun AuthManageView(vm: AppViewModel) {
     val c = AppTheme.colors
     Column(Modifier.fillMaxSize().page()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("← 返回", color = c.accent, fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.clickable { vm.changeLoginView("main") }.padding(end = 10.dp))
-            Style.H1("授权管理")
-        }
+        // 返回头已上移到 .tabs 常驻条（原版 subHeader 写入 #tabs）
+        Style.H1("授权管理")
         Spacer(Modifier.height(12.dp))
         AuthManageItem("网页版登录", vm.webLogin, "已登录", "未登录",
             onAuth = { vm.loginMode = "web"; vm.changeLoginView("auth") },

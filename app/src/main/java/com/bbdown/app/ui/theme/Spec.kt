@@ -140,12 +140,16 @@ object Spec {
         val logoSvgSize = 56.dp   // 内联 SVG 实际 width/height=56
         val logoMarginBottom = 14.dp
         val h1Size = 26.sp
-        // 原版 CSS 写 font-weight:200，但 Android 系统字体无 200 字重，浏览器实际回退到常规(400)。
-        // 照 CSS 写 W200 反而比原版更细，故这里用 Normal 才是"和原版看起来一样"。
-        val h1Weight = androidx.compose.ui.text.font.FontWeight.Normal
+        // 原版 CSS font-weight:200。此前注释称"Android 无 200 回退 400"是错的：
+        // 实测原版笔画像素只有 Normal(400) 的 1/2.8（base 1981 vs compose 5513），
+        // 且横向宽度 base 97dp vs 400 权重 103dp —— WebView 确实用细字重渲染。
+        val h1Weight = androidx.compose.ui.text.font.FontWeight.W200
         val h1LetterSpacing = 0.5.sp   // CSS letter-spacing:.5px
+        // CSS 未设 line-height；Compose 单行 Text 的 lineHeight 不改变行盒高度，
+        // 故改用 verMarginTop 补偿实测差（原版 h1 字形顶→.ver 字形顶 34.9dp，Compose 33.1dp）。
+        val h1LineHeight = 33.sp
         val verSize = 12.sp
-        val verMarginTop = 4.dp
+        val verMarginTop = 6.dp   // CSS 4px + 1.8dp 行盒差补偿（实测校准）
         val verLetterSpacing = 1.sp
     }
 

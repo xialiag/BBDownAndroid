@@ -253,13 +253,7 @@ private fun UpperVideoList(vm: AppViewModel, upper: UpperItem) {
     val c = AppTheme.colors
     val state = vm.upperVideos
     Column(Modifier.fillMaxSize().page()) {
-        // 顶部返回栏
-        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Style.Button("← 返回", { vm.backFromUpper() }, kind = Style.Kind.Ghost, fontSize = 11.sp)
-            Spacer(Modifier.width(8.dp))
-            Text(upper.uname + " 的投稿", color = c.fgBright, fontSize = 13.sp,
-                fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+        // 顶部返回头已上移到 .tabs 常驻条（原版 subHeader 写入 #tabs）
         // 选择模式工具条 / 普通提示行（原版 renderUpperVideoList）
         if (vm.upperSelectMode) {
             Row(

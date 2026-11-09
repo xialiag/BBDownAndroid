@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -54,9 +56,11 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -142,25 +146,30 @@ fun AppRoot(
                 }
 
                 if (editorVisible) {
-                    AnimatedContent(
-                        targetState = vm.currentView,
-                        transitionSpec = {
-                            val forward = orderOf(targetState) >= orderOf(initialState)
-                            val dir = if (forward) 1 else -1
-                            (slideInHorizontally(tween(260)) { dir * it / 6 } + fadeIn(tween(200))) with
-                                (slideOutHorizontally(tween(220)) { -dir * it / 8 } + fadeOut(tween(150)))
-                        },
-                        label = "viewSwitch",
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                    ) { view ->
-                        Box(Modifier.fillMaxSize()) {
-                            when (view) {
-                                View.Explorer -> ExplorerScreen(vm)
-                                View.AddTask -> AddTaskScreen(vm)
-                                View.Search -> SearchScreen(vm)
-                                View.Account -> AccountScreen(vm)
-                                View.Settings -> SettingsScreen(vm, onRequestAllFilesAccess, onRequestBatteryExempt)
-                                View.Help -> HelpScreen(vm)
+                    // #editor{display:flex;flex-direction:column}：.tabs 常驻条在滚动区之外，
+                    // 空态也占位（.tabs{height:35px;background:var(--bg);border-bottom:1px solid var(--border)}）
+                    Column(Modifier.weight(1f).fillMaxHeight().background(c.bg)) {
+                        TabsBar(vm)
+                        AnimatedContent(
+                            targetState = vm.currentView,
+                            transitionSpec = {
+                                val forward = orderOf(targetState) >= orderOf(initialState)
+                                val dir = if (forward) 1 else -1
+                                (slideInHorizontally(tween(260)) { dir * it / 6 } + fadeIn(tween(200))) with
+                                    (slideOutHorizontally(tween(220)) { -dir * it / 8 } + fadeOut(tween(150)))
+                            },
+                            label = "viewSwitch",
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                        ) { view ->
+                            Box(Modifier.fillMaxSize()) {
+                                when (view) {
+                                    View.Explorer -> ExplorerScreen(vm)
+                                    View.AddTask -> AddTaskScreen(vm)
+                                    View.Search -> SearchScreen(vm)
+                                    View.Account -> AccountScreen(vm)
+                                    View.Settings -> SettingsScreen(vm, onRequestAllFilesAccess, onRequestBatteryExempt)
+                                    View.Help -> HelpScreen(vm)
+                                }
                             }
                         }
                     }
@@ -180,6 +189,262 @@ private fun orderOf(v: View): Int = when (v) {
     View.Help -> 4
     View.Settings -> 5
 }
+
+/**
+ * `#editor` 顶部的 `.tabs` 常驻条：`.tabs{flex:0 0 auto;height:35px;background:var(--bg);
+ * border-bottom:1px solid var(--border)}`。
+ *
+ * 原版把四类内容塞进这一条（不清空就占位为 35px 深色带）：
+ *  - 任务列表：`.task-filter-tabs.in-tabs` 分类筛选（全部/进行中/已完成/失败 + 计数）
+ *  - 任务管理：`.sn-back` 退出 + `已选 N 项` + 暂停/继续/全选/删除图标组
+ *  - 二级页面：`.sn-back` + 返回按钮 + `.sn-title` 标题（subHeader）
+ *  - 空态/主页面：空条
+ */
+@Composable
+private fun TabsBar(vm: AppViewModel) {
+    val c = AppTheme.colors
+    // box-sizing:border-box → .tabs 的 35px 含 1px 底边框，故内容区 34dp + 边框 1dp
+    Column(Modifier.fillMaxWidth().background(c.bg)) {
+        Box(Modifier.fillMaxWidth().height(Spec.Layout.tabsHeight - 1.dp)) {
+            if (vm.currentView == View.Explorer) {
+                val selected = vm.tasks.find { it.taskId == vm.selectedTaskId }
+                when {
+                    selected != null -> SubNavRow("任务详情", { vm.selectedTaskId = null })
+                    vm.manageMode -> TaskManageRow(vm)
+                    vm.tasks.isNotEmpty() -> TaskFilterRow(vm)
+                }
+            } else if (vm.currentView == View.Account) {
+                val anyLogin = vm.webLogin || vm.tvLogin
+                val fav = vm.currentFavFolder
+                when {
+                    vm.loginView == "manage" && anyLogin -> SubNavRow("授权管理", { vm.changeLoginView("main") })
+                    fav != null -> SubNavActionRow(fav.title, { vm.backFromFavFolder() }) {
+                        // 原版 downloadAllFav：收藏夹页在 tabs 条右侧的下载全部按钮
+                        Text(
+                            "下载全部",
+                            color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium,
+                            modifier = Modifier
+                                .padding(horizontal = 10.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(c.accentBtn)
+                                .clickable { vm.downloadAllFav() }
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                        )
+                    }
+                }
+            } else if (vm.currentView == View.Search) {
+                val up = vm.currentUpper
+                if (up != null) SubNavRow(up.uname + "的投稿", { vm.backFromUpper() })
+            }
+        }
+        // border-bottom:1px solid var(--border)
+        Spacer(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+    }
+}
+
+/** `.sn-back`（当前色箭头 + 返回，右侧 1px 分隔）+ `.sn-title`（flex:1，12px 500 fg-bright） */
+@Composable
+private fun SubNavRow(title: String, onBack: () -> Unit) {
+    val c = AppTheme.colors
+    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier
+                .fillMaxHeight()
+                .clickable { onBack() }
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            ArrowBack(Modifier.size(14.dp), c.accent)
+            Text("返回", color = c.accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        }
+        Spacer(Modifier.width(1.dp).fillMaxHeight().background(c.border))
+        Text(
+            title, color = c.fgBright, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).fillMaxHeight().padding(horizontal = 8.dp).wrapContentHeight(Alignment.CenterVertically),
+        )
+    }
+}
+
+/** `.sn-back` + `.sn-title` + 右侧 `.sn-actions` 动作槽（如收藏夹「下载全部」） */
+@Composable
+private fun SubNavActionRow(title: String, onBack: () -> Unit, actions: @Composable () -> Unit) {
+    val c = AppTheme.colors
+    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier
+                .fillMaxHeight()
+                .clickable { onBack() }
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            ArrowBack(Modifier.size(14.dp), c.accent)
+            Text("返回", color = c.accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        }
+        Spacer(Modifier.width(1.dp).fillMaxHeight().background(c.border))
+        Text(
+            title, color = c.fgBright, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).fillMaxHeight().padding(horizontal = 8.dp).wrapContentHeight(Alignment.CenterVertically),
+        )
+        Row(
+            Modifier.padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) { actions() }
+    }
+}
+
+/** `.task-filter-tabs.in-tabs`：flex:1、无边框，`.tft-btn{flex:1;height:100%;font-size:11px}` */
+@Composable
+private fun TaskFilterRow(vm: AppViewModel) {
+    val c = AppTheme.colors
+    val tasks = vm.tasks
+    val counts = mapOf(
+        "all" to tasks.size,
+        // 原版：running: t.isRunning||t.status===0||t.status===7
+        "running" to tasks.count {
+            it.isRunning || it.status == DownloadTask.STATUS_PENDING || it.status == DownloadTask.STATUS_PAUSED
+        },
+        "done" to tasks.count { it.status == DownloadTask.STATUS_DONE },
+        // 原版：failed: t.status===5||t.status===6
+        "failed" to tasks.count {
+            it.status == DownloadTask.STATUS_FAILED || it.status == DownloadTask.STATUS_CANCELED
+        },
+    )
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        listOf("all" to "全部", "running" to "进行中", "done" to "已完成", "failed" to "失败").forEach { (k, label) ->
+            val active = vm.taskFilter == k
+            val n = counts[k] ?: 0
+            Row(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .background(if (active) c.bgActive else Color.Transparent)
+                    .clickable { vm.changeTaskFilter(k) },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    label,
+                    color = if (active) c.accent else c.fgDim,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                if (n > 0) {
+                    Spacer(Modifier.width(3.dp))
+                    // .tft-count{font-size:9px;font-weight:700;border-radius:8px;padding:1px 5px}
+                    Text(
+                        "$n",
+                        color = if (active) Color.White else c.bg,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .background(if (active) c.accent else c.fgDim, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 管理模式：`.sn-back` 退出 + `已选 N 项` + `.sn-actions` 四图标按钮 */
+@Composable
+private fun TaskManageRow(vm: AppViewModel) {
+    val c = AppTheme.colors
+    val selCount = vm.taskSelected.size
+    val selTasks = vm.tasks.filter { vm.taskSelected.contains(it.taskId) }
+    val canPause = selTasks.any { it.isRunning || it.status == DownloadTask.STATUS_PENDING }
+    val canResume = selTasks.any {
+        it.status == DownloadTask.STATUS_PAUSED || it.status == DownloadTask.STATUS_FAILED || it.status == DownloadTask.STATUS_CANCELED
+    }
+    val canDelete = selCount > 0
+    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .fillMaxHeight()
+                .clickable { vm.manageMode = false; vm.taskSelected.clear() }
+                .padding(horizontal = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) { ArrowBack(Modifier.size(14.dp), c.accent) }
+        Spacer(Modifier.width(1.dp).fillMaxHeight().background(c.border))
+        Text(
+            "已选 $selCount 项", color = c.fgBright, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+            maxLines = 1, modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+        )
+        Row(
+            Modifier.padding(horizontal = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ManageIconButton({ vm.pauseSelectedTasks() }, canPause, c.fgDim) { PauseGlyph(Modifier.size(16.dp), it) }
+            ManageIconButton({ vm.resumeOrRetrySelectedTasks() }, canResume, c.accent) { PlayGlyph(Modifier.size(16.dp), it) }
+            ManageIconButton({ vm.toggleSelectAllTasks() }, true, c.fgDim) { SelectAllGlyph(Modifier.size(16.dp), it) }
+            ManageIconButton({ vm.deleteSelectedTasks() }, canDelete, c.error) { TrashGlyph(Modifier.size(16.dp), it) }
+        }
+    }
+}
+
+/** `.sn-btn-icon{width:26px;height:26px;border-radius:6px;border:1px solid var(--border-light)}` */
+@Composable
+private fun ManageIconButton(
+    onClick: () -> Unit,
+    enabled: Boolean,
+    tint: Color,
+    glyph: @Composable (Color) -> Unit,
+) {
+    val c = AppTheme.colors
+    Box(
+        Modifier
+            .size(26.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .border(1.dp, c.borderLight, RoundedCornerShape(6.dp))
+            .then(if (enabled) Modifier.clickable { onClick() } else Modifier)
+            .alpha(if (enabled) 1f else 0.4f),
+        contentAlignment = Alignment.Center,
+    ) { glyph(tint) }
+}
+
+/** 原版 `<path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20z"/>` */
+@Composable
+private fun ArrowBack(modifier: Modifier = Modifier, color: Color) {
+    SvgPath(TABS_BACK_PATH, color, modifier)
+}
+
+@Composable
+private fun PauseGlyph(modifier: Modifier = Modifier, color: Color) { SvgPath("M6 4h4v16H6zM14 4h4v16h-4z", color, modifier) }
+
+@Composable
+private fun PlayGlyph(modifier: Modifier = Modifier, color: Color) { SvgPath("M8 5v14l11-7z", color, modifier) }
+
+@Composable
+private fun SelectAllGlyph(modifier: Modifier = Modifier, color: Color) {
+    SvgPath("M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-9 14l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z", color, modifier)
+}
+
+@Composable
+private fun TrashGlyph(modifier: Modifier = Modifier, color: Color) {
+    SvgPath("M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z", color, modifier)
+}
+
+/** 原版图标 path 是 24-viewBox：用 addPathNodes 构建 ImageVector，tint 上色（与 BBIcons 同法） */
+@Composable
+fun SvgPath(d: String, color: Color, modifier: Modifier = Modifier) {
+    Icon(
+        modifier = modifier,
+        imageVector = remember(d) {
+            ImageVector.Builder(
+                name = d, defaultWidth = 24.dp, defaultHeight = 24.dp,
+                viewportWidth = 24f, viewportHeight = 24f,
+            ).addPath(pathData = addPathNodes(d), fill = SolidColor(Color.White)).build()
+        },
+        contentDescription = null, tint = color,
+    )
+}
+
+private const val TABS_BACK_PATH = "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20z"
 
 @Composable
 private fun TitleBar(vm: AppViewModel) {

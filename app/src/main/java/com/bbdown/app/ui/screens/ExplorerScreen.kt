@@ -102,7 +102,8 @@ private fun TaskList(vm: AppViewModel) {
     val tasks = vm.tasks
     // Composable 内不能用 return（会破坏 Compose slot table）
     if (tasks.isEmpty()) {
-        EmptyHero()
+        // .view{padding:16px;max-width:760px;margin:0 auto}
+        EmptyHero(Modifier.fillMaxWidth().page())
     } else TaskListView(vm, tasks)
 }
 
@@ -111,36 +112,7 @@ private fun TaskListView(vm: AppViewModel, tasks: List<DownloadTask>) {
     val c = AppTheme.colors
     val filtered = vm.filteredTasks()
     Column(Modifier.fillMaxSize()) {
-        // .task-filter-tabs：全部 / 进行中 / 已完成 / 失败（带计数）
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            val counts = mapOf(
-                "all" to tasks.size,
-                "running" to tasks.count { it.isRunning || it.status == DownloadTask.STATUS_PENDING },
-                "done" to tasks.count { it.status == DownloadTask.STATUS_DONE },
-                "failed" to tasks.count { it.status == DownloadTask.STATUS_FAILED || it.status == DownloadTask.STATUS_CANCELED },
-            )
-            listOf("all" to "全部", "running" to "进行中", "done" to "已完成", "failed" to "失败").forEach { (k, label) ->
-                val active = vm.taskFilter == k
-                val n = counts[k] ?: 0
-                Row(
-                    Modifier.clip(RoundedCornerShape(8.dp))
-                        .background(if (active) c.accent.copy(alpha = 0.15f) else Color.Transparent)
-                        .clickable { vm.changeTaskFilter(k) }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(label, color = if (active) c.accent else c.fgDim, fontSize = 12.sp,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
-                    if (n > 0) {
-                        Text("$n", color = if (active) c.accent else c.fgDim, fontSize = 10.sp,
-                            modifier = Modifier.padding(start = 3.dp))
-                    }
-                }
-            }
-        }
+        // 分类筛选栏已上移到 #editor 顶部的 .tabs 常驻条（原版 renderTaskTabsBar 语义）
 
         if (filtered.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(30.dp), contentAlignment = Alignment.TopCenter) {
@@ -355,22 +327,25 @@ private fun extractBv(url: String): String {
 
 /** .welcome-hero：64px logo + 26px/200 标题 + 12px 粉色副标题 + 13px 提示 */
 @Composable
-private fun EmptyHero() {
+private fun EmptyHero(modifier: Modifier = Modifier) {
     val c = AppTheme.colors
     Column(
-        Modifier.fillMaxWidth().padding(
+        modifier.padding(
             start = Spec.WelcomeHero.padH, end = Spec.WelcomeHero.padH,
             top = Spec.WelcomeHero.padTop, bottom = Spec.WelcomeHero.padBottom,
         ),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // .logo-big 容器 64px，内联 SVG 实际 56×56（居中）
-        Box(Modifier.size(Spec.WelcomeHero.logoSize), contentAlignment = Alignment.Center) {
+        // .logo-big 容器 64px，内部 <svg width=56 height=56> 是 inline 元素，坐在文本基线上
+        // （vertical-align:baseline）→ 实际顶部对齐容器顶部，而非垂直居中。
+        // 实测原版：SVG 顶 = 容器顶，故这里用 TopCenter（居中会多出 4dp，导致 hero 整体下移）。
+        Box(Modifier.size(Spec.WelcomeHero.logoSize), contentAlignment = Alignment.TopCenter) {
             BBDownLogo(Modifier.size(Spec.WelcomeHero.logoSvgSize))
         }
         Spacer(Modifier.height(Spec.WelcomeHero.logoMarginBottom))
         Text("BBDown", color = c.fgBright, fontSize = Spec.WelcomeHero.h1Size,
-            fontWeight = Spec.WelcomeHero.h1Weight, letterSpacing = Spec.WelcomeHero.h1LetterSpacing)
+            fontWeight = Spec.WelcomeHero.h1Weight, letterSpacing = Spec.WelcomeHero.h1LetterSpacing,
+            lineHeight = Spec.WelcomeHero.h1LineHeight)
         Spacer(Modifier.height(Spec.WelcomeHero.verMarginTop))
         Text("B站视频下载器", color = c.accent, fontSize = Spec.WelcomeHero.verSize,
             letterSpacing = Spec.WelcomeHero.verLetterSpacing)
@@ -396,7 +371,7 @@ private fun TaskDetail(vm: AppViewModel, t: DownloadTask) {
     val pct = (t.progress.coerceIn(0f, 1f) * 100).roundToInt()
     val running = t.isRunning
 
-    LazyColumn(Modifier.fillMaxSize().padding(16.dp)) {
+    LazyColumn(Modifier.fillMaxSize().page()) {
         // 标题
         item {
             Text(t.title, color = c.fgBright, fontSize = 20.sp, fontWeight = FontWeight.Light,

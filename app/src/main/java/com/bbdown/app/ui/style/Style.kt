@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -76,7 +77,9 @@ object Style {
     @Composable
     fun H1(text: String, modifier: Modifier = Modifier) {
         val c = AppTheme.colors
-        Text(text, color = c.fgBright, fontSize = 20.sp, fontWeight = FontWeight.Normal,
+        // `.view h1{font-size:20px;font-weight:300;margin:0 0 4px}` —— 实测 Normal(400) 笔画像素
+        // 比原版多 33%（6385 vs 4786），故必须用 300。
+        Text(text, color = c.fgBright, fontSize = 20.sp, fontWeight = FontWeight.Light,
             modifier = modifier.padding(bottom = 4.dp))
     }
 
@@ -476,5 +479,9 @@ object Style {
     }
 }
 
-/** 页面根容器（顶层扩展，便于 `import com.bbdown.app.ui.style.page`）。CSS `.view{ padding:16px }` */
-fun Modifier.page(): Modifier = this.fillMaxWidth().padding(16.dp)
+/** 页面根容器（顶层扩展，便于 `import com.bbdown.app.ui.style.page`）。
+ *  CSS `.view{padding:16px;max-width:760px;margin:0 auto}` —— 窄屏以 16dp 内边距占满，宽屏居中限宽 760dp */
+fun Modifier.page(): Modifier = this
+    .fillMaxWidth()
+    .widthIn(max = 760.dp)
+    .padding(16.dp)
