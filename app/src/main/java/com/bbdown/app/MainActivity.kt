@@ -116,6 +116,8 @@ class MainActivity : AppCompatActivity() {
 
         // 初始化任务持久化并恢复上次未完成的任务
         TaskStore.init(this)
+        // 封面/头像磁盘缓存（fetchImage 命中后跳过网络，冷启动不再整屏重下）
+        ImageDiskCache.init(this)
         val saved = TaskStore.load()
         if (saved.isNotEmpty()) {
             // 先清理已完成任务（兜底保护：退出时可能 onDestroy 未被调用导致清理失败）
@@ -144,6 +146,8 @@ class MainActivity : AppCompatActivity() {
                 TaskManager.restoreTasks(saved)
             }
         }
+        // 恢复完任务后再清理孤儿断点文件（此时才知道哪些临时文件还有对应任务）
+        try { TaskManager.purgeOrphanTempFiles() } catch (_: Exception) {}
 
         webView = WebView(this)
         // WebView 背景色根据用户主题动态匹配，避免 HTML 加载前的白色闪烁，

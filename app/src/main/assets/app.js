@@ -29,6 +29,13 @@ window.__onLoginUpdate = function(info){
     }
     // 仅在登录信息有实质变化时才重新渲染，避免页面闪烁
     const changed = _loginInfoSig(state._loginInfo) !== _loginInfoSig(info);
+    // 换了账号（mid 变化）或全部登出 → 旧账号的关注/收藏夹缓存必须作废
+    const prevMid = (state._loginInfo && ((state._loginInfo.web && state._loginInfo.web.mid) ||
+      (state._loginInfo.tv && state._loginInfo.tv.mid))) || '';
+    const newMid = (info.web && info.web.mid) || (info.tv && info.tv.mid) || '';
+    if(prevMid !== newMid || !info.isLogin){
+      invalidateAccountCache();
+    }
     state._loginInfo = info;
     jsLog('Login updated: ' + JSON.stringify(info) + (changed ? '' : ' (no change)'));
     updateStatusBar();
@@ -86,6 +93,21 @@ function jsLog(msg){
 const _IMG_CACHE_MAX = 80; // 最大缓存条目数
 const _IMG_ERR_RETRY_MS = 30000; // 错误条目 30 秒后可重试
 const _IMG_ERR_MAX = 20; // 最多保留的错误条目数（防止错误条目占满缓存）
+/** 账号页（关注列表 / 收藏夹）数据缓存有效期：进入页面时未过期就直接用缓存渲染，
+ *  不再重复请求网络。手动刷新（切分组/排序/重试）走 loadFollowings(true) 不受此限制。 */
+const ACCOUNT_CACHE_TTL = 5 * 60 * 1000;
+
+/** 清空账号页缓存：登出、换号、登录态被后端改变时必须调用，
+ *  否则会把上一个账号的关注列表/收藏夹继续展示出来。 */
+function invalidateAccountCache(){
+  state._followings = null;
+  state._followTotal = 0;
+  state._followTags = null;
+  state._followTagsLoaded = false;
+  state._favFolders = null;
+  state._accountLoadsAt = 0;
+  state._loginCheckedAt = 0;
+}
 const _imgCache = new Map(); // url -> {blobUrl, loading:[cbs], err, errTime, ts}
 
 /** 释放一条缓存中的 blob URL（如果存在），回收内存 */
@@ -423,6 +445,9 @@ const state = {
   // 批量下载
   batchResults: null,
   _batchCollectionTitle: '',  // 批量下载时若来自合集/系列，保存其名称用于创建子文件夹
+  // 账号页缓存时间戳（关注列表 / 收藏夹 / 登录态检查）
+  _accountLoadsAt: 0,
+  _loginCheckedAt: 0,
   // 收藏夹
   _favFolders: null,
   _favList: null,
@@ -2501,10 +2526,23 @@ function renderAccount(eb){
   </div>`;
 
   if(anyLogin){
-    // 去重守卫：switchView 渲染 + initAccountView 登录刷新重渲染 + __onLoginUpdate 重渲染
-    // 会在几百毫秒内触发 3 次关注/收藏夹拉取（日志实证 3×重复请求），5秒内只加载一次
+    // ===== 账号页数据缓存 =====
+    // 之前每次重渲染都会重建空的 #followingsContainer（内容是「加载中…」），
+    // 再靠 loadFollowings 回填；一旦被去重窗口跳过，页面就长期停在「加载中」，
+    // 且 5 秒后再次进入又会整屏重拉。改为：
+    //   1) 先用 state 里的缓存同步渲染（有数据就没有加载态）
+    //   2) 仅在缓存过期（ACCOUNT_CACHE_TTL）时才后台刷新，刷新期间保持旧内容
+    const favContainer = el('favFoldersContainer');
+    const folContainer = el('followingsContainer');
+    if(folContainer && state._followings && state._followings.length){
+      renderFollowings(folContainer);
+    }
+    if(favContainer && state._favFolders && state._favFolders.length){
+      renderFavFolders(favContainer, state._favFolders);
+    }
     const now = Date.now();
-    if(!state._accountLoadsAt || now - state._accountLoadsAt > 5000){
+    const stale = !state._accountLoadsAt || now - state._accountLoadsAt > ACCOUNT_CACHE_TTL;
+    if(stale){
       state._accountLoadsAt = now;
       loadFollowings(true);
       loadFavFolders();
@@ -2550,6 +2588,12 @@ async function initAccountView(){
   updateStatusBar();
   // 进入账号页时刷新登录状态，获取最新大会员信息
   // 仅在登录信息有实质变化时才重新渲染，避免页面闪烁
+  // 登录态检查同样做节流：30 秒内重复进入账号页不再请求 checkLogin
+  // （原实现每次进入都打网络，并在签名变化时整页重渲染 → 视觉上就是「每次点开都要加载」）
+  const LOGIN_CHECK_TTL = 30 * 1000;
+  const now = Date.now();
+  if(state._loginCheckedAt && now - state._loginCheckedAt < LOGIN_CHECK_TTL) return;
+  state._loginCheckedAt = now;
   try{
     const prevSig = _loginInfoSig(state._loginInfo);
     await refreshLoginStateSafe();
@@ -2795,6 +2839,7 @@ async function doLogoutWeb(){
     }
     state._loginInfo.isLogin = (state._loginInfo && state._loginInfo.tv && state._loginInfo.tv.isLogin) || false;
     state._loginView = 'main'; // 返回主视图
+    invalidateAccountCache();  // 换号/登出后不能沿用旧账号的关注与收藏夹
     toast('已退出网页版登录','ok');
     updateStatusBar();
     renderEditor();
@@ -2812,6 +2857,7 @@ async function doLogoutTv(){
     }
     state._loginInfo.isLogin = (state._loginInfo && state._loginInfo.web && state._loginInfo.web.isLogin) || false;
     state._loginView = 'main'; // 返回主视图
+    invalidateAccountCache();
     toast('已取消TV版授权','ok');
     updateStatusBar();
     renderEditor();
@@ -2902,10 +2948,13 @@ async function loadFollowings(reset){
     }
     if(reset){
       state._followPage = 1;
-      state._followings = null;
-      // 显示加载中
-      container.className = 'followings-content';
-      container.innerHTML = `<div style="padding:12px 0;color:var(--fg-dim);font-size:12px;display:flex;align-items:center;gap:6px">${spinIcon()} 加载中…</div>`;
+      // 已有缓存时保留内容（静默刷新），避免每次进入账号页都闪一下「加载中…」
+      const hasCache = !!(state._followings && state._followings.length);
+      if(!hasCache){
+        state._followings = null;
+        container.className = 'followings-content';
+        container.innerHTML = `<div style="padding:12px 0;color:var(--fg-dim);font-size:12px;display:flex;align-items:center;gap:6px">${spinIcon()} 加载中…</div>`;
+      }
       // 首次加载时获取关注分组
       if(!state._followTags) await loadFollowTags();
     }
@@ -3816,6 +3865,13 @@ async function showCacheManage(){
         </div>
         <div class="cache-item">
           <div class="ci-info">
+            <div class="ci-name">图片缓存</div>
+            <div class="ci-desc">${fmtCacheSize(s.imgCache||0)}<br>封面与头像的本地缓存（重启后仍可命中，清理后需重新下载）</div>
+          </div>
+          <button class="btn btn-sec cache-clear-btn ${(s.imgCache||0)>0?'':'disabled'}" onclick="clearCacheItem('imgCache')">清理</button>
+        </div>
+        <div class="cache-item">
+          <div class="ci-info">
             <div class="ci-name">WebView 缓存</div>
             <div class="ci-desc">${fmtCacheSize(s.webCache)}<br>网页资源缓存，清理后首次加载稍慢</div>
           </div>
@@ -3838,7 +3894,7 @@ async function showCacheManage(){
 
 /** 清理指定类型的缓存 */
 async function clearCacheItem(type){
-  const names = {temp:'下载临时文件', crashLogs:'崩溃日志', debugLogs:'调试日志', logs:'日志文件', webCache:'WebView缓存', all:'全部缓存'};
+  const names = {temp:'下载临时文件', crashLogs:'崩溃日志', debugLogs:'调试日志', logs:'日志文件', imgCache:'图片缓存', webCache:'WebView缓存', all:'全部缓存'};
   showConfirm({
     title: '清理缓存',
     message: `确定清理${names[type]||'缓存'}吗？`,
@@ -3848,8 +3904,8 @@ async function clearCacheItem(type){
       try{
         const res = await callBridge('clearCache', type);
         toast(`已清理 ${fmtCacheSize(res.cleared)}`, 'ok');
-        // 清理图片缓存（JS端 blob URL）
-        if(type === 'all' || type === 'webCache'){
+        // 清理图片缓存（JS 端内存 blob + 原生磁盘缓存）
+        if(type === 'all' || type === 'webCache' || type === 'imgCache'){
           clearImgCache();
         }
         showCacheManage();
