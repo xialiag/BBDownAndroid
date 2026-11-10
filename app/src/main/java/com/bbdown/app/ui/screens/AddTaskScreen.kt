@@ -756,7 +756,7 @@ private fun PatternField(label: String, key: String, default: String, vm: AppVie
 
 /** 可用变量表（原版 filePatternVarsTable，18 个变量） */
 @Composable
-private fun FilePatternVarsTable() {
+internal fun FilePatternVarsTable() {
     val c = AppTheme.colors
     val vars = listOf(
         "{videoTitle}" to "视频标题",

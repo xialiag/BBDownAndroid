@@ -536,13 +536,27 @@ fun HelpScreen(vm: AppViewModel) {
             "· 如需保存到公共目录，需授予「所有文件访问权限」",
             "· 支持自定义文件命名模板，四种类型独立设置",
         ))
+        // 原版存储说明段末尾紧跟 filePatternVarsTable() + 一行默认模板说明
+        Spacer(Modifier.height(6.dp))
+        FilePatternVarsTable()
+        Text(
+            "默认: 单P={pageTitle} | 多P={pageTitle} P{pageNumber} | " +
+                "合集={collectionIndex}. {pageTitle} | " +
+                "合集多P={collectionIndex}. {videoTitle} P{pageNumber}",
+            color = c.fgDim, fontSize = 10.sp,
+            modifier = Modifier.padding(top = 6.dp),
+        )
         HelpSection("其他设置", listOf(
             "· 主题: 深色 / 浅色 / 跟随系统",
             "· 下载线程数: 默认8线程,可调4/16",
-            "· 视频编码: 自动下载时同清晰度按「编码优先级」选择,默认 AVC,可切换 HEVC / AV1",
-            "· 音频: 默认 M4A;Hi-Res FLAC 可在下载页「音频流」中选择",
-            "· 批量清晰度: 自动(每视频独立取最高)或固定清晰度(缺失自动回退)",
+            "· 视频编码: 自动下载时同清晰度按「编码优先级」选择,默认 AVC(与原版 BBDown 一致,兼容性最广);" +
+                "可在设置中切换 HEVC(体积小、硬解普及)/ AV1(体积最小,老设备不支持)",
+            "· 音频: 默认 M4A;Hi-Res FLAC 可在下载页「音频流」中选择——仅音频模式直接保存为 .flac," +
+                "含视频模式自动转码 AAC 混流(FLAC 无法封装进 MP4)",
+            "· 批量清晰度: 自动(每视频独立取最高,含8K/杜比视界)或固定清晰度(缺失自动回退)",
             "· 可跳过字幕、封面、AI字幕、混流等步骤",
+            "· 强制HTTP: 将https地址转为http避免证书问题",
+            "· 下载稳定性: 分片失败自动重试并切换备用CDN节点,整条流失败自动降级同清晰度其他编码",
         ))
         Spacer(Modifier.height(24.dp))
     }
