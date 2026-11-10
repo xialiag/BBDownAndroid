@@ -119,14 +119,14 @@ private fun AccountMainContent(vm: AppViewModel) {
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 40.dp),
             ) {
                 item {
+                    // .view h1{margin:0 0 4px} 已由 Style.H1 的 padding(bottom=5.5dp) 实现
                     Style.H1("账号管理")
-                    Spacer(Modifier.height(12.dp))
                 }
 
                 // 登录状态卡
                 item {
                     Box(
-                        Modifier.fillMaxWidth().padding(bottom = 16.dp)
+                        Modifier.fillMaxWidth()  // .login-section{margin-bottom:0}
                             // CSS .login-section{ background:card-bg; border:1px solid card-border;
                             //                     border-radius:14px; padding:20px }
                             .clip(RoundedCornerShape(14.dp))
@@ -194,9 +194,11 @@ private fun AccountMainContent(vm: AppViewModel) {
 
                 // 关注列表
                 item {
-                    Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        LoginSectionTitle("我的关注", Modifier.weight(1f))
-                        // .follow-count-small{font-size:11px;font-weight:400;color:fg-dim;margin-left:6px}
+                    // .login-section-title{margin:0 0 16px 0;padding-bottom:12px;border-bottom} 组件自含
+                    // .follow-count-small{font-size:11px;font-weight:400;color:fg-dim;margin-left:6px}
+                    // 原版 count 在 <h2> 内联，故作为 trailing 与标题同基线渲染
+                    // 原版内联 style="margin-top:24px"（覆盖 .login-section-title 的 margin:0）
+                    LoginSectionTitle("我的关注", Modifier.padding(top = 24.dp)) {
                         if (vm.followings.total > 0) {
                             Text(
                                 "共 ${vm.followings.total} 个", color = c.fgDim,
@@ -267,7 +269,7 @@ private fun AccountMainContent(vm: AppViewModel) {
                 }
 
                 // 收藏夹
-                item { LoginSectionTitle("我的收藏夹") }
+                item { LoginSectionTitle("我的收藏夹", Modifier.padding(top = 24.dp)) }
                 when {
                     vm.favFoldersLoading && vm.favFolders.isEmpty() -> item { LoadingRow("加载收藏夹…") }
                     vm.favFoldersError != null && vm.favFolders.isEmpty() ->
@@ -391,26 +393,29 @@ private fun FavFolderCard(f: FavFolderItem, onClick: () -> Unit) {
 @Composable
 private fun FollowTag(label: String, active: Boolean, count: Int = 0, onClick: () -> Unit) {
     val c = AppTheme.colors
-    Box(
-        Modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (active) c.accent else c.cardBg)
-            .border(1.dp, if (active) c.accent else c.cardBorder, RoundedCornerShape(14.dp))
-            .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 4.dp)
-            .padding(bottom = 6.dp),  // FlowRow 1.4.3 无 cross spacing，靠行内下边距
-    ) {
-        // 文字与计数必须在同一 Row 内横向排列；原用 Box 会让两个 Text 层叠于左上角
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, color = if (active) Color.White else c.fgDim, fontSize = 12.sp)
-            // .follow-tag-count{font-size:10px;opacity:.7;margin-left:4px}
-            if (count > 0) {
-                Text(
-                    "$count",
-                    color = (if (active) Color.White else c.fgDim).copy(alpha = 0.7f),
-                    fontSize = 10.sp,
-                    modifier = Modifier.padding(start = 4.dp),
-                )
+    // FlowRow 1.4.3 无 cross spacing：外层 bottom 6dp 提供行距（对应 .follow-tag-bar{gap:6px}），
+    // 内层 pill 自身严格 .follow-tag-item{padding:4px 10px}，不能被行距污染成「上 4 下 10」。
+    Box(Modifier.padding(bottom = 6.dp)) {
+        Box(
+            Modifier
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (active) c.accent else c.cardBg)
+                .border(1.dp, if (active) c.accent else c.cardBorder, RoundedCornerShape(14.dp))
+                .clickable { onClick() }
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+        ) {
+            // 文字与计数必须在同一 Row 内横向排列；原用 Box 会让两个 Text 层叠于左上角
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, color = if (active) Color.White else c.fgDim, fontSize = 12.sp)
+                // .follow-tag-count{font-size:10px;opacity:.7;margin-left:4px}
+                if (count > 0) {
+                    Text(
+                        "$count",
+                        color = (if (active) Color.White else c.fgDim).copy(alpha = 0.7f),
+                        fontSize = 10.sp,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                }
             }
         }
     }
@@ -673,10 +678,18 @@ private fun FollowOrderItem(label: String, active: Boolean, onClick: () -> Unit)
  * 账号页「我的关注 / 我的收藏夹」用它（带下边框的分区标题）。
  */
 @Composable
-private fun LoginSectionTitle(text: String, modifier: Modifier = Modifier) {
+private fun LoginSectionTitle(
+    text: String,
+    modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null,
+) {
     val c = AppTheme.colors
     Column(modifier.padding(bottom = 16.dp)) {
-        Text(text, color = c.fgBright, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        // 原版 count 是 <h2> 内联 <span>，与标题同基线；用 Row 让两者底部对齐
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(text, color = c.fgBright, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            trailing?.invoke()
+        }
         // CSS padding-bottom:12px 从行盒底算；Compose 16sp 字形下沿留白多 ~3.6dp，
         // 实测标题字形底→线 15.6dp（应为 12dp）→ 取 8dp 补偿
         Spacer(Modifier.height(8.dp))
