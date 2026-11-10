@@ -252,7 +252,12 @@ fun SettingsScreen(
             options = listOf("AVC", "HEVC", "AV1"),
             selected = when (vm.settings["preferCodec"]) { "hevc" -> 1; "av1" -> 2; else -> 0 },
             onSelect = { vm.saveSetting("preferCodec", listOf("avc", "hevc", "av1")[it]) },
-            modifier = Modifier.padding(bottom = 12.dp),
+        )
+        // 原版编码优先级下的说明（wv17_app.js L3520，font-size:10px;margin-top:4px）
+        Text(
+            "自动选择时同清晰度优先的编码：AVC兼容最广(原版默认)、HEVC体积小硬解普及、AV1体积最小但老设备不支持",
+            color = c.fgDim, fontSize = 10.sp, lineHeight = 15.sp,
+            modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
         )
 
         // ---------- API 类型（原版 pill-group：WEB/TV/APP/国际版）----------
@@ -385,18 +390,6 @@ fun SettingsScreen(
             "调试日志: ${vm.debugLogCount} 条",
             color = c.fgDim, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp),
         )
-        // 原版 .switch-row：启动时检查更新（check_update 默认 true）
-        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("启动时检查更新", color = c.fg, fontSize = 12.5.sp)
-                Text("启动后静默检查 GitHub 新版本", color = c.fgDim, fontSize = 10.sp)
-            }
-            Style.Switch(
-                checked = (vm.settings["check_update"] ?: "true") == "true",
-                onCheckedChange = { vm.saveSetting("check_update", if (it) "true" else "false") },
-            )
-        }
-
         // ---------- 崩溃日志（原版 h2 崩溃日志 → crash-log-count-line → 查看崩溃日志）----------
         Style.H2("崩溃日志")
         Text(
@@ -441,7 +434,23 @@ fun SettingsScreen(
         Row(modifier = Modifier.fillMaxWidth()) {
             Style.Button("检查更新", { vm.checkUpdateNow() }, fontSize = 12.sp)
         }
-        Spacer(Modifier.height(8.dp))
+        // 原版 .switch-row（margin-top:8px）：启动时检查更新 —— 位于「更新」区内，不在「调试」区
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 24.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("启动时检查更新", color = c.fg, fontSize = 12.5.sp)
+                Text(
+                    "启动后静默检查 GitHub 新版本，有新版本才提示（仓库: xialiag/BBDownAndroid）",
+                    color = c.fgDim, fontSize = 10.sp,
+                )
+            }
+            Style.Switch(
+                checked = (vm.settings["check_update"] ?: "true") == "true",
+                onCheckedChange = { vm.saveSetting("check_update", if (it) "true" else "false") },
+            )
+        }
     }
 }
 
