@@ -68,6 +68,7 @@ import com.bbdown.app.ui.components.StaggeredItem
 import com.bbdown.app.ui.style.Style
 import com.bbdown.app.ui.style.page
 import com.bbdown.app.ui.theme.AppTheme
+import com.bbdown.app.ui.theme.MonoFamily
 import com.bbdown.app.ui.theme.Dimens
 
 /** 下载模式选项 */
@@ -359,13 +360,34 @@ fun AddTaskScreen(vm: AppViewModel) {
                                         OptionRow(
                                             label = label,
                                             checked = vm.settings[key] == "true",
-                                            last = i == advItems.lastIndex,
+                                            last = false,
                                             onToggle = {
                                                 val on = vm.settings[key] == "true"
                                                 vm.saveSetting(key, if (on) "false" else "true")
                                             },
                                         )
                                     }
+                                    // 命名模板（原版 wv17_app.js L1432-1465）：
+                                    //   isCollection: 单P/多P 或 合集/合集多P 两个模板
+                                    //   multiPage:    「多P命名模板」
+                                    //   否则:         「单P命名模板」
+                                    val col = vm.collectionInfo
+                                    val multiPage = (vm.videoInfo?.pages?.size ?: 0) > 1
+                                    val isSeries = false
+                                    when {
+                                        col != null -> {
+                                            PatternField("${if (isSeries) "单P" else "合集"}命名模板",
+                                                "filePatternCollection", "{collectionIndex}. {pageTitle}", vm)
+                                            PatternField("${if (isSeries) "多P" else "合集多P"}命名模板",
+                                                "filePatternCollectionMultiPage",
+                                                "{collectionIndex}. {videoTitle} P{pageNumber}", vm)
+                                        }
+                                        multiPage -> PatternField("多P命名模板",
+                                            "filePatternMultiPage", "{pageTitle} P{pageNumber}", vm)
+                                        else -> PatternField("单P命名模板",
+                                            "filePattern", "{pageTitle}", vm)
+                                    }
+                                    FilePatternVarsTable()
                                 }
                             }
                         }
@@ -638,5 +660,85 @@ private fun SvgCheck(modifier: Modifier = Modifier, color: Color) {
                 join = androidx.compose.ui.graphics.StrokeJoin.Round,
             ),
         )
+    }
+}
+
+/** 命名模板输入（原版 `.opt-item` 纵向布局 + `.text-input{font-size:11px;padding:4px 8px}`） */
+@Composable
+private fun PatternField(label: String, key: String, default: String, vm: AppViewModel) {
+    val c = AppTheme.colors
+    var text by remember(key) { mutableStateOf(vm.settings[key] ?: default) }
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(label, color = c.fg, fontSize = 11.sp)
+        BasicTextField(
+            value = text,
+            onValueChange = { text = it; vm.saveSetting(key, it) },
+            singleLine = true,
+            textStyle = TextStyle(color = c.fgBright, fontSize = 11.sp),
+            cursorBrush = SolidColor(c.accent),
+            modifier = Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(6.dp))
+                .background(c.bgInput)
+                .border(1.dp, c.borderLight, RoundedCornerShape(6.dp))
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+        )
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(c.borderLight))
+}
+
+/** 可用变量表（原版 filePatternVarsTable，18 个变量） */
+@Composable
+private fun FilePatternVarsTable() {
+    val c = AppTheme.colors
+    val vars = listOf(
+        "{videoTitle}" to "视频标题",
+        "{pageNumber}" to "分P序号",
+        "{pageNumberWithZero}" to "分P序号(补零)",
+        "{pageTitle}" to "分P标题",
+        "{collectionIndex}" to "合集/系列序号",
+        "{bvid}" to "BV号",
+        "{aid}" to "AV号",
+        "{cid}" to "分P CID",
+        "{dfn}" to "画质名称",
+        "{res}" to "分辨率",
+        "{fps}" to "帧率",
+        "{videoCodecs}" to "视频编码",
+        "{videoBandwidth}" to "视频码率",
+        "{audioCodecs}" to "音频编码",
+        "{audioBandwidth}" to "音频码率",
+        "{ownerName}" to "UP主名称",
+        "{ownerMid}" to "UP主MID",
+        "{publishDate}" to "发布时间",
+    )
+    // .fp-vars-table{max-height:200px;overflow-y:auto;margin:6px 0;border:1px solid border;radius 6}
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
+            .heightIn(max = 200.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .border(1.dp, c.border, RoundedCornerShape(6.dp))
+            .verticalScroll(rememberScrollState()),
+    ) {
+        // 表头（th{background:bg-activity;color:accent;padding:4px 8px}）
+        Row(Modifier.fillMaxWidth().background(c.bgActivity).padding(horizontal = 8.dp, vertical = 4.dp)) {
+            Text("变量", color = c.accent, fontSize = 10.sp, modifier = Modifier.weight(1f))
+            Text("说明", color = c.accent, fontSize = 10.sp, modifier = Modifier.weight(1f))
+        }
+        vars.forEach { (v, desc) ->
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    v, color = c.fgBright, fontSize = 10.sp, fontFamily = MonoFamily,
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(3.dp))
+                        .background(c.bgInput).padding(horizontal = 4.dp, vertical = 1.dp),
+                )
+                Text(desc, color = c.fgDim, fontSize = 10.sp, modifier = Modifier.weight(1f))
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(c.borderLight))
+        }
     }
 }

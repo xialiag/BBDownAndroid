@@ -37,6 +37,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -581,9 +585,9 @@ private fun DebugLogPage(vm: AppViewModel) {
                 .border(1.dp, c.cardBorder, RoundedCornerShape(8.dp))
                 .padding(12.dp),
         ) {
+            // 原版 colorizeLogs：按级别上色（D=fgDim / I=success / W=warn / E=error，tag=accent）
             Text(
-                vm.debugLogs.ifEmpty { "(无日志)" },
-                color = if (vm.debugLogs.isEmpty()) c.fgDim else c.fg,
+                buildAnnotatedString { append(ColorizedLogs(vm.debugLogs)) },
                 fontSize = 11.sp,
                 fontFamily = com.bbdown.app.ui.theme.MonoFamily,
                 lineHeight = 17.6.sp,
@@ -611,4 +615,48 @@ private fun FieldLabel(text: String) {
     val c = AppTheme.colors
     Text(text, color = c.fgTitle, fontSize = 11.5.sp, fontWeight = FontWeight.Medium,
         modifier = Modifier.padding(bottom = 5.dp))
+}
+
+/**
+ * 日志着色（原版 colorizeLogs）：匹配 `[HH:mm:ss.SSS][LEVEL][TAG]` 前缀，
+ * time=fgDim(.7) / lvl D=fgDim I=success W=warn E=error / tag=accent(.8)，
+ * 续行（msg 内含换行）沿用上一行级别色。
+ */
+@Composable
+private fun ColorizedLogs(raw: String): AnnotatedString {
+    val c = AppTheme.colors
+    if (raw.isBlank()) return AnnotatedString("(无日志)").let {
+        buildAnnotatedString { withStyle(SpanStyle(color = c.fgDim)) { append(it) } }
+    }
+    val re = Regex("""^\[(\d{2}:\d{2}:\d{2}\.\d{3})]\[([DIWE])]\[([^]]+)]""")
+    var curLvl = ""
+    return buildAnnotatedString {
+        raw.split('\n').forEachIndexed { idx, line ->
+            if (idx > 0) append('\n')
+            val m = re.find(line)
+            if (m != null) {
+                curLvl = m.groupValues[2]
+                val time = m.groupValues[1]
+                val tag = m.groupValues[3]
+                val rest = line.substring(m.range.last + 1)
+                withStyle(SpanStyle(color = c.fgDim.copy(alpha = 0.7f))) { append("[$time]") }
+                withStyle(SpanStyle(color = levelColor(curLvl, c), fontWeight = FontWeight.Bold)) {
+                    append("[$curLvl]")
+                }
+                withStyle(SpanStyle(color = c.accent.copy(alpha = 0.8f))) { append("[$tag]") }
+                withStyle(SpanStyle(color = levelColor(curLvl, c))) { append(rest) }
+            } else {
+                withStyle(SpanStyle(color = if (curLvl.isEmpty()) c.fgDim else levelColor(curLvl, c))) {
+                    append(line)
+                }
+            }
+        }
+    }
+}
+
+private fun levelColor(lvl: String, c: com.bbdown.app.ui.theme.Palette): Color = when (lvl) {
+    "E" -> c.error
+    "W" -> c.warn
+    "I" -> c.success
+    else -> c.fgDim
 }

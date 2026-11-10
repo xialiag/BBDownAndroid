@@ -375,6 +375,12 @@ class AppViewModel : ViewModel() {
 
     fun updateAddTaskInput(v: String) { addTaskInput = v }
 
+    /** 原版 subHeader 返回动作：清空解析态与输入 */
+    fun resetAddTask() {
+        clearAddTaskState()
+        addTaskInput = ""
+    }
+
     fun clearAddTaskState() {
         parsedUrl = null; videoInfo = null; playInfo = null
         selectedPages.clear(); selectedVideoId = ""; selectedAudioId = ""

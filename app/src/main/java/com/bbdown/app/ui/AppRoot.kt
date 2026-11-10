@@ -237,6 +237,9 @@ private fun TabsBar(vm: AppViewModel) {
                         )
                     }
                 }
+            } else if (vm.currentView == View.AddTask) {
+                // 原版 renderEditor_ParseFlow: subHeader('新建下载任务', 清空解析态)
+                SubNavRow("新建下载任务", { vm.resetAddTask() })
             } else if (vm.currentView == View.Settings) {
                 // 原版 showDebugLogs 是独立子页，subHeader 写入 #tabs
                 if (vm.debugLogView) SubNavRow("调试日志", { vm.debugLogView = false })
