@@ -387,7 +387,11 @@ class AppViewModel : ViewModel() {
     // ==================== 登录 ====================
 
     fun refreshLogin() = viewModelScope.launch {
-        val info = withContext(Dispatchers.IO) { bridgeCheckLogin() } ?: return@launch
+        var info = withContext(Dispatchers.IO) { bridgeCheckLogin() } ?: return@launch
+        // 旧版登录只存了 cookie、未写 web_mid/uname/face → 主动补一次 nav
+        if (info.webLogin && info.mid.isEmpty()) {
+            withContext(Dispatchers.IO) { bridgeRefreshProfile() }?.let { info = it }
+        }
         webLogin = info.webLogin
         tvLogin = info.tvLogin
         userName = info.uname

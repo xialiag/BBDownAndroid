@@ -84,9 +84,16 @@ fun AccountScreen(vm: AppViewModel) {
 private fun AccountMainContent(vm: AppViewModel) {
     val c = AppTheme.colors
     // 首次进入账号页拉取一次数据（沿用 WebView 版的"进入即加载"语义）
+    // 原版 initAccountView：进账号页刷新登录态，再拉关注/收藏夹
+    LaunchedEffect(Unit) {
+        if (vm.userId.isEmpty()) vm.refreshLogin()
+        vm.loadFollowTags()
+        if (vm.followings.items.isEmpty()) vm.loadFollowings(1, true)
+        if (vm.favFolders.isEmpty()) vm.loadFavFolders()
+    }
+    // 用户信息补齐后再拉一次（refreshLogin 异步）
     LaunchedEffect(vm.userId) {
         if (vm.userId.isNotEmpty()) {
-            vm.loadFollowTags()
             if (vm.followings.items.isEmpty()) vm.loadFollowings(1, true)
             if (vm.favFolders.isEmpty()) vm.loadFavFolders()
         }
@@ -198,12 +205,16 @@ private fun AccountMainContent(vm: AppViewModel) {
                 // .follow-tag-bar{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
                 if (vm.followTags.isNotEmpty()) {
                     item {
-                        Row(
-                            Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            (listOf(0 to "全部") + vm.followTags.take(5)).forEach { (id, name) ->
-                                FollowTag(name, vm.currentFollowTag == id) { vm.changeFollowTag(id) }
+                        // .follow-tag-bar{display:flex;flex-wrap:wrap;gap:6px}：按宽度自动换行
+                        val tagItems = listOf(0 to "全部") + vm.followTags
+                        Column(Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            tagItems.chunked(4).forEach { rowTags ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    rowTags.forEach { (id, name) ->
+                                        FollowTag(name, vm.currentFollowTag == id) { vm.changeFollowTag(id) }
+                                    }
+                                }
                             }
                         }
                     }

@@ -85,7 +85,18 @@ internal fun bridgeCookie(): String = Http.cookie
 
 internal fun bridgeCheckLogin(): LoginSnapshot = runCatching {
     val p = appPrefs
-    val webOk = (p.getString("cookie", "") ?: "").contains("SESSDATA=")
+    // 启动恢复：Http.cookie 是进程内静态变量，重启后为空，必须从 prefs 回填，
+    // 否则所有 API 请求都是未登录态（历史上只在登录/登出时赋值）。
+    val savedCookie = p.getString("cookie", "") ?: ""
+    if (savedCookie.isNotEmpty() && com.bbdown.app.core.Http.cookie.isEmpty()) {
+        com.bbdown.app.core.Http.cookie = savedCookie
+        com.bbdown.app.TaskManager.setCookie(savedCookie)
+    }
+    val tvTok = p.getString("tv_access_token", "") ?: ""
+    if (tvTok.isNotEmpty() && com.bbdown.app.core.Http.tvToken.isEmpty()) {
+        com.bbdown.app.core.Http.tvToken = tvTok
+    }
+    val webOk = savedCookie.contains("SESSDATA=")
     val tvOk = !(p.getString("tv_access_token", "") ?: "").isEmpty()
     val uname = p.getString("web_uname", "")?.ifEmpty { p.getString("tv_uname", "") ?: "" } ?: ""
     val mid = p.getString("web_mid", "")?.ifEmpty { p.getString("tv_mid", "") ?: "" } ?: ""
@@ -382,6 +393,21 @@ internal fun bridgeGetCacheSizes(): Map<String, Long> = runCatching {
         "webCache" to webCache,
     )
 }.getOrDefault(emptyMap())
+
+/** 主动补齐用户信息（旧版登录只存了 cookie、未写 web_mid/uname/face 时） */
+internal fun bridgeRefreshProfile(): LoginSnapshot? = runCatching {
+    val p = appPrefs
+    val nav = org.json.JSONObject(Http.get("https://api.bilibili.com/x/web-interface/nav"))
+    val d = nav.optJSONObject("data") ?: return@runCatching null
+    if (!d.optBoolean("isLogin")) return@runCatching null
+    val e = p.edit()
+        .putString("web_mid", d.optString("mid"))
+        .putString("web_uname", d.optString("uname"))
+        .putString("web_face", d.optString("face"))
+        .putBoolean("web_isVip", d.optInt("vipStatus") == 1)
+    e.apply()
+    bridgeCheckLogin()
+}.getOrNull()
 
 /** 查询 GitHub 最新版本号（原版 checkUpdateNow）；失败返回 null */
 internal fun bridgeFetchLatestVersion(): String? = runCatching {
