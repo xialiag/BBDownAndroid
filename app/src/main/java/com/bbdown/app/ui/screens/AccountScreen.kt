@@ -1,5 +1,7 @@
 package com.bbdown.app.ui.screens
 
+import com.bbdown.app.ui.components.OfficialBadge
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.core.tween
@@ -330,8 +332,13 @@ private fun FollowItem(u: UpperItem, onClick: () -> Unit) {
             .padding(horizontal = Spec.UpperItem.padH, vertical = Spec.UpperItem.padV),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            // .upper-avatar-wrap{width:40px;height:40px}
-            Avatar(u.face, u.uname, 40.dp)
+            // .upper-avatar-wrap{width:40px;height:40px} + .official-badge（右下角）
+            Box(Modifier.size(40.dp)) {
+                Avatar(u.face, u.uname, 40.dp)
+                Box(Modifier.align(Alignment.BottomEnd)) {
+                    OfficialBadge(u.officialType, borderColor = c.cardBg)
+                }
+            }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -345,10 +352,6 @@ private fun FollowItem(u: UpperItem, onClick: () -> Unit) {
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    if (u.special == 1) {
-                        Text("★", color = Color(0xFFFFB027), fontSize = 11.sp,
-                            modifier = Modifier.padding(start = 2.dp))
-                    }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(

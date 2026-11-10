@@ -1,5 +1,7 @@
 package com.bbdown.app.ui.components
 
+import com.bbdown.app.ui.SvgPath
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -377,5 +379,30 @@ fun BBDownLogo(modifier: Modifier = Modifier) {
             Size(9 * u, 2 * u),
             CornerRadius(0.5f * u, 0.5f * u),
         )
+    }
+}
+
+/**
+ * 认证徽标。CSS `.official-badge`：
+ *   position:absolute;bottom:-1px;right:-1px;width:15px;height:15px;border-radius:50%;
+ *   border:1.5px solid var(--card-bg);z-index:1；内部 svg 8px 白色
+ *   .official-personal{background:#FFB027}（个人）/ .official-org{background:#7BAFF0}（机构）
+ * 挂在头像右下角，不入名字行。
+ */
+@Composable
+fun OfficialBadge(
+    officialType: Int,
+    size: androidx.compose.ui.unit.Dp = 15.dp,
+    borderColor: androidx.compose.ui.graphics.Color,
+) {
+    if (officialType < 0) return
+    Box(
+        Modifier.size(size).clip(CircleShape)
+            .background(if (officialType == 0) Color(0xFFFFB027) else Color(0xFF7BAFF0))
+            .border(1.5.dp, borderColor, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        SvgPath("M9 16.2l-3.5-3.5L4 14l5 5 11-11-1.5-1.4z", Color.White,
+            Modifier.size(size * 8f / 15f))
     }
 }

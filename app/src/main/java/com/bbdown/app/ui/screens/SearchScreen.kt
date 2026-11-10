@@ -33,6 +33,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import com.bbdown.app.ui.SvgPath
+import com.bbdown.app.ui.components.OfficialBadge
 import androidx.compose.ui.graphics.Color
 import com.bbdown.app.ui.theme.MonoFamily
 import com.bbdown.app.ui.icons.BBIcons
@@ -241,20 +242,7 @@ private fun UpperCard(u: UpperItem, onClick: () -> Unit) {
             // .uc-avatar-wrap{52px} + .official-badge{15px;bottom:-1px;right:-1px}
             Box(Modifier.size(52.dp)) {
                 Avatar(u.face, u.uname, 52.dp)
-                if (u.officialType >= 0) {
-                    // .official-personal{background:#FFB027} / .official-org{background:#7BAFF0}
-                    // border:1.5px solid var(--card-bg)，内部 svg 8px 白
-                    Box(
-                        Modifier.align(Alignment.BottomEnd).size(15.dp)
-                            .clip(CircleShape)
-                            .background(if (u.officialType == 0) Color(0xFFFFB027) else Color(0xFF7BAFF0))
-                            .border(1.5.dp, c.cardBg, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        SvgPath("M9 16.2l-3.5-3.5L4 14l5 5 11-11-1.5-1.4z", Color.White,
-                            Modifier.size(8.dp))
-                    }
-                }
+                Box(Modifier.align(Alignment.BottomEnd)) { OfficialBadge(u.officialType, borderColor = c.cardBg) }
             }
             Column(Modifier.weight(1f)) {
                 Text(u.uname, color = c.fgBright, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
