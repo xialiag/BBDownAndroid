@@ -960,25 +960,30 @@ class AppViewModel : ViewModel() {
         navigate(View.Explorer)
     }
 
-    /** 收藏夹全部下载（原版 downloadAllFav） */
-    fun downloadAllFav() = viewModelScope.launch {
-        val folder = currentFavFolder ?: return@launch
-        val total = favList.total
-        if (total <= 0) { toast("收藏夹为空", true); return@launch }
-        toast("开始下载收藏夹全部 $total 个视频…")
+    /** 收藏夹当前页的勾选集合（原版 .fv-check + favSelCount） */
+    val favSelected = mutableStateListOf<String>()
+
+    /** 全选/取消全选（原版 toggleFavAll：作用于当前页所有卡片） */
+    fun toggleFavAll() {
+        val all = favList.items.map { it.bvid }
+        if (favSelected.size == all.size) favSelected.clear()
+        else { favSelected.clear(); favSelected.addAll(all) }
+    }
+
+    fun toggleFavItem(bvid: String) {
+        if (favSelected.contains(bvid)) favSelected.remove(bvid) else favSelected.add(bvid)
+    }
+
+    /** 下载勾选的收藏夹视频（原版 downloadAllFav 读 .fv-check:checked） */
+    fun downloadSelectedFav() = viewModelScope.launch {
+        if (favSelected.isEmpty()) { toast("请至少选择一个视频", true); return@launch }
+        val targets = favSelected.toList()
         var ok = 0
         withContext(Dispatchers.IO) {
-            var page = 1
-            while (true) {
-                val (items, _) = runCatching { bridgeGetFavList(folder.id, page) }.getOrNull() ?: break
-                if (items.isEmpty()) break
-                items.forEach { v -> runCatching { addTaskFromBvid(v.bvid); ok++ } }
-                if (items.size < 20) break
-                page++
-                if (page > 50) break   // 安全上限
-            }
+            targets.forEach { bv -> runCatching { addTaskFromBvid(bv); ok++ } }
         }
-        toast("收藏夹下载：已加入 $ok 个任务")
+        toast("已加入 $ok 个任务")
+        favSelected.clear()
         navigate(View.Explorer)
     }
 
@@ -1072,12 +1077,13 @@ class AppViewModel : ViewModel() {
             if (!sameFolder || favList.items.isEmpty()) {
                 favReqSeq++
                 favList = PagedState(loading = true, pageSize = 20)
+                favSelected.clear()   // 换文件夹/换页时清空勾选（原版重渲染即重置）
             }
             loadFavList(1)
         }.onFailure { toast("打开收藏夹失败：${it.message}", true) }
     }
 
-    fun backFromFavFolder() { currentFavFolder = null; favList = PagedState() }
+    fun backFromFavFolder() { currentFavFolder = null; favList = PagedState(); favSelected.clear() }
 
     fun loadFavList(page: Int, force: Boolean = false) = viewModelScope.launch {
         val folder = currentFavFolder ?: return@launch
@@ -1090,6 +1096,7 @@ class AppViewModel : ViewModel() {
             val (items, total) = withContext(Dispatchers.IO) { bridgeGetFavList(folder.id, page) }
             if (token != favReqSeq) return@launch
             favList = PagedState(items = items, total = total, page = page, pageSize = 20)
+            favSelected.clear()
         } catch (e: Exception) {
             if (token != favReqSeq) return@launch
             favList = if (prev.items.isEmpty()) {

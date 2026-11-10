@@ -29,6 +29,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import com.bbdown.app.ui.SvgPath
+import androidx.compose.ui.graphics.Color
+import com.bbdown.app.ui.theme.MonoFamily
 import com.bbdown.app.ui.icons.BBIcons
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -344,7 +350,22 @@ internal fun PaginationBar(
     }
 }
 
-/** 视频卡片（投稿/收藏夹/搜索结果共用） */
+/**
+ * 视频卡片（投稿/收藏夹/搜索结果共用）。严格对照 `videoCardHTML`（wv17_app.js:2203）
+ * 与 `.vc-item` CSS（wv17_app.css:1008-1075）：
+ *   .vc-item{ display:flex; gap:12px; padding:10px; card-bg; border 1px; radius 10 }
+ *   .vc-item .vc-cover-wrap{ width:120px; height:72px; radius 8; overflow:hidden; bg-active }
+ *   .vc-item .vc-duration{ absolute right 4 bottom 4; 10px; #fff; rgba(0,0,0,.75);
+ *                          padding 1px 5px; radius 3; mono }
+ *   .vc-item .vc-body{ flex:1; min-width:0; column; padding-right:2px }
+ *   .vc-item .vc-title{ 13px; 500; fg-bright; line-height:1.3; white-space:nowrap;
+ *                       ellipsis; margin-bottom:3px }
+ *   .vc-item .vc-upper{ flex; gap 5px; margin-bottom:2px }  avatar 18x18 / name 11.5px 500 fg
+ *   .vc-item .vc-date{ 11px; fg-dim; margin-bottom:2px }
+ *   .vc-item .vc-meta{ flex; gap 8px; 11px; fg-dim }       弹幕无条件显示，播放仅在 >0 时
+ *   .vc-item .vc-actions{ flex:0 0 auto; padding-left:2px } checkbox 16x16 border 1.5px
+ *   .vc-item.vc-checked{ border-color accent; background bg-active }
+ */
 @Composable
 internal fun VideoCard(
     v: VideoItem,
@@ -358,18 +379,18 @@ internal fun VideoCard(
         onLongClick = onLongClick,
         modifier = Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(Spec.VcItem.radius))
-            .background(c.cardBg)
+            .background(if (checked == true) c.bgActive else c.cardBg)
             .border(
-                if (checked == true) 2.dp else 1.dp,
-                if (checked == true) c.accent else c.cardBorder,
-                RoundedCornerShape(Spec.VcItem.radius)
+                1.dp, if (checked == true) c.accent else c.cardBorder,
+                RoundedCornerShape(Spec.VcItem.radius),
             )
             .padding(Spec.VcItem.padding),
     ) {
-        Row {
+        Row(horizontalArrangement = Arrangement.spacedBy(Spec.VcItem.gap)) {
+            // .vc-cover-wrap{width:120px;height:72px}（不是 16:9）
             Box(
-                Modifier.width(120.dp).aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(Dimens.radiusSm)).background(c.bgInput),
+                Modifier.width(120.dp).height(72.dp)
+                    .clip(RoundedCornerShape(Dimens.radiusSm)).background(c.bgActive),
             ) {
                 if (v.pic.isNotEmpty()) {
                     AsyncImage(
@@ -378,33 +399,75 @@ internal fun VideoCard(
                     )
                 }
                 if (v.duration.isNotEmpty()) {
+                    // .vc-duration{right 4 bottom 4; 10px; rgba(0,0,0,.75); padding 1px 5px; radius 3; mono}
                     Text(
-                        v.duration,
-                        color = androidx.compose.ui.graphics.Color.White, fontSize = 9.5.sp,
+                        v.duration, color = Color.White, fontSize = 10.sp, fontFamily = MonoFamily,
+                        maxLines = 1,
                         modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
                             .clip(RoundedCornerShape(3.dp))
-                            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f))
-                            .padding(horizontal = 4.dp, vertical = 1.dp),
+                            .background(Color.Black.copy(alpha = 0.75f))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
                     )
                 }
             }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(v.title, color = c.fgBright, fontSize = Spec.VcItem.titleSize,
-                    fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(4.dp))
-                if (v.ownerName.isNotEmpty()) {
-                    Text(v.ownerName, color = c.fgDim, fontSize = 10.5.sp, maxLines = 1,
-                        overflow = TextOverflow.Ellipsis)
-                }
-                Spacer(Modifier.height(2.dp))
+            Column(Modifier.weight(1f).padding(end = 2.dp)) {
+                // .vc-title{13px;500;line-height:1.3;white-space:nowrap;ellipsis;margin-bottom:3px}
                 Text(
-                    listOfNotNull(
-                        v.play.takeIf { it > 0 }?.let { "播放 ${fmtCount(it)}" },
-                        v.danmaku.takeIf { it > 0 }?.let { "弹幕 ${fmtCount(it)}" },
-                    ).joinToString(" · "),
-                    color = c.fgDim, fontSize = 10.sp,
+                    v.title, color = c.fgBright, fontSize = Spec.VcItem.titleSize,
+                    fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    lineHeight = Spec.VcItem.titleSize * Spec.VcItem.titleLineHeight,
                 )
+                Spacer(Modifier.height(3.dp))
+                if (v.ownerName.isNotEmpty()) {
+                    // .vc-upper{gap:5px;margin-bottom:2px}，头像 18x18
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(v.ownerFace, v.ownerName, 18.dp)
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            v.ownerName, color = c.fg, fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(Modifier.height(2.dp))
+                }
+                // .vc-date{font-size:11px;color:fg-dim;margin-bottom:2px}
+                val pub = v.pubdate.takeIf { it > 0 } ?: v.created.takeIf { it > 0 }
+                    ?: v.favTime.takeIf { it > 0 } ?: 0L
+                if (pub > 0) {
+                    Text(
+                        SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
+                            .format(Date(pub * 1000)),
+                        color = c.fgDim, fontSize = 11.sp, maxLines = 1,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                }
+                // .vc-meta{display:flex;gap:8px;font-size:11px}：弹幕无条件显示
+                Row(horizontalArrangement = Arrangement.spacedBy(Spec.VcItem.metaGap)) {
+                    if (v.play > 0) {
+                        Text("播放 ${fmtCount(v.play)}", color = c.fgDim,
+                            fontSize = Spec.VcItem.metaSize, maxLines = 1)
+                    }
+                    Text("弹幕 ${fmtCount(v.danmaku)}", color = c.fgDim,
+                        fontSize = Spec.VcItem.metaSize, maxLines = 1)
+                }
+            }
+            // .vc-actions{flex:0 0 auto;padding:0 0 0 2px} + .checkbox{16x16;border 1.5px}
+            if (checked != null) {
+                Spacer(Modifier.width(2.dp))
+                Box(
+                    // .vc-actions{display:flex;align-items:center;justify-content:center} 且父级
+                    // .vc-item 默认 stretch → 勾选框在卡片内容区垂直居中
+                    Modifier.align(Alignment.CenterVertically).size(16.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(if (checked) c.accent else c.bgInput)
+                        .border(1.5.dp, if (checked) c.accent else c.borderLight, RoundedCornerShape(4.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (checked) {
+                        SvgPath("M5 10.5L8.5 14L15 7", Color.White, Modifier.size(10.dp))
+                    }
+                }
             }
         }
     }

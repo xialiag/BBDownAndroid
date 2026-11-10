@@ -220,19 +220,9 @@ private fun TabsBar(vm: AppViewModel) {
                 val fav = vm.currentFavFolder
                 when {
                     vm.loginView == "manage" && anyLogin -> SubNavRow("授权管理", { vm.changeLoginView("main") })
-                    fav != null -> SubNavActionRow(fav.title, { vm.backFromFavFolder() }) {
-                        // 原版 downloadAllFav：收藏夹页在 tabs 条右侧的下载全部按钮
-                        Text(
-                            "下载全部",
-                            color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium,
-                            modifier = Modifier
-                                .padding(horizontal = 10.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(c.accentBtn)
-                                .clickable { vm.downloadAllFav() }
-                                .padding(horizontal = 10.dp, vertical = 5.dp),
-                        )
-                    }
+                    // 原版收藏夹页的 subHeader 只有标题，sn-actions 为空：
+                    // 全选/下载选中/已选计数都在页内 .compact-row（renderFavListView）
+                    fav != null -> SubNavRow(fav.title, { vm.backFromFavFolder() })
                 }
             } else if (vm.currentView == View.AddTask) {
                 // 原版：只有「解析后」的 renderEditor_ParseFlow 才有 subHeader；

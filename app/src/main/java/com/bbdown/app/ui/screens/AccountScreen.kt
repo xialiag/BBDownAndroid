@@ -273,8 +273,16 @@ private fun AccountMainContent(vm: AppViewModel) {
                 when {
                     vm.favFoldersLoading && vm.favFolders.isEmpty() -> item { LoadingRow("加载收藏夹…") }
                     vm.favFoldersError != null && vm.favFolders.isEmpty() ->
-                        item { vm.favFoldersError?.let { e -> ErrorRow(e, { vm.loadFavFolders(true) }) } }
-                    vm.favFolders.isEmpty() -> item { Text("暂无收藏夹", color = c.fgDim, fontSize = 11.5.sp, modifier = Modifier.padding(vertical = 8.dp)) }
+                        // 原版：<div style="color:var(--error);font-size:12px;padding:10px 0">加载收藏夹失败：${e}</div>
+                        item {
+                            Text("加载收藏夹失败：${vm.favFoldersError}", color = c.error, fontSize = 12.sp,
+                                modifier = Modifier.padding(vertical = 10.dp))
+                        }
+                    // 原版：<div style="color:var(--fg-dim);font-size:12px;padding:10px 0">暂无收藏夹</div>
+                    vm.favFolders.isEmpty() -> item {
+                        Text("暂无收藏夹", color = c.fgDim, fontSize = 12.sp,
+                            modifier = Modifier.padding(vertical = 10.dp))
+                    }
                     else -> item {
                         // CSS .fav-folder-grid{ display:grid; grid-template-columns:1fr 1fr; gap:8px }
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -383,6 +391,8 @@ private fun FavFolderCard(f: FavFolderItem, onClick: () -> Unit) {
                 // .ff-title{font-size:12.5px;color:fg-bright;font-weight:500}
                 Text(f.title, color = c.fgBright, fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // .ff-count{font-size:10.5px;color:fg-dim;margin-top:1px}
+                Spacer(Modifier.height(1.dp))
                 Text("${f.mediaCount} 个视频", color = c.fgDim, fontSize = 10.5.sp)
             }
         }
@@ -421,35 +431,76 @@ private fun FollowTag(label: String, active: Boolean, count: Int = 0, onClick: (
     }
 }
 
-/** 收藏夹内视频列表（带分页） */
+/**
+ * 收藏夹内视频列表。严格对照 `renderFavListView`（wv17_app.js:3032）：
+ *   subHeader(folderTitle)                          → .tabs 常驻条（AppRoot SubNavRow）
+ *   <p class="lead">$total 个视频 · 第 $page/$totalPages 页</p>
+ *   <div class="compact-row" style="margin-bottom:12px">
+ *     全选(btn-sec 11px 5/10) / 下载选中(btn-primary 11px 5/10) / <span>N/M 已选</span>(margin-left:auto)
+ *   </div>
+ *   <div class="vc-list">                            → gap:10px
+ *   <div class="btn-row" style="margin-top:14px"> 上一页 / 下一页（无中间页码文字）
+ */
 @Composable
 private fun FavVideoList(vm: AppViewModel, folder: FavFolderItem) {
     val c = AppTheme.colors
     val state = vm.favList
     Column(Modifier.fillMaxSize().page()) {
-        // 返回头（subHeader）与「下载全部」动作已上移到 .tabs 常驻条
-        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(folder.title, color = c.fgBright, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        }
+        // 返回头与标题已上移到 .tabs 常驻条（原版 subHeader 写入 #tabs），此处不再重复
         when {
-            state.loading && state.items.isEmpty() -> LoadingRow("加载收藏夹视频…")
-            state.error != null && state.items.isEmpty() -> ErrorRow(state.error, { vm.loadFavList(1, force = true) })
-            state.items.isEmpty() -> EmptyState("该收藏夹暂无视频")
+            state.loading && state.items.isEmpty() -> {
+                // 原版：<p class="lead">${total} 个视频 · 第 ${page} 页</p> + loading-pulse
+                Style.Lead("${state.total} 个视频 · 第 ${state.page} 页")
+                LoadingRow("加载中…")
+            }
+            state.error != null && state.items.isEmpty() -> {
+                // 原版：<div style="color:var(--error)">加载失败：${e}</div>（无重试按钮）
+                Text("加载失败：${state.error}", color = c.error, fontSize = 12.sp,
+                    modifier = Modifier.padding(vertical = 10.dp))
+            }
+            state.items.isEmpty() -> EmptyState("收藏夹为空")
             else -> {
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val totalPages = state.totalPages.coerceAtLeast(1)
+                // .lead{color:fg-dim;font-size:13px;margin:0 0 8px}
+                Style.Lead("${state.total} 个视频 · 第 ${state.page}/$totalPages 页")
+                // .compact-row{margin-bottom:12px}：全选 / 下载选中 / N/M 已选
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Style.Button("全选", { vm.toggleFavAll() }, fontSize = 11.sp, padV = 5.dp, padH = 10.dp)
+                    Style.Button("下载选中", { vm.downloadSelectedFav() }, kind = Style.Kind.Primary,
+                        fontSize = 11.sp, padV = 5.dp, padH = 10.dp)
+                    Spacer(Modifier.weight(1f))
+                    Text("${vm.favSelected.size}/${state.items.size} 已选",
+                        color = c.fgDim, fontSize = 11.sp)
+                }
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     itemsIndexed(state.items, key = { i, v -> "${v.bvid}@${v.title}@$i" }) { i, v ->
-                        StaggeredItem(i) { VideoCard(v) { vm.navigateToAddTaskWith(v.bvid) } }
+                        StaggeredItem(i) {
+                            VideoCard(
+                                v,
+                                checked = vm.favSelected.contains(v.bvid),
+                                onClick = { vm.toggleFavItem(v.bvid) },
+                            )
+                        }
                     }
+                    // .btn-row{margin-top:14px}：只有上一页/下一页两个按钮
                     item {
-                        Spacer(Modifier.height(8.dp))
-                        PaginationBar(
-                            page = state.page,
-                            totalPages = state.totalPages,
-                            loading = state.loading,
-                            onPrev = { vm.loadFavList(state.page - 1) },
-                            onNext = { vm.loadFavList(state.page + 1) },
-                        )
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (state.page > 1) {
+                                Style.Button("上一页", { vm.loadFavList(state.page - 1) },
+                                    fontSize = 12.sp, enabled = !state.loading)
+                            }
+                            if (state.page < totalPages) {
+                                Style.Button("下一页", { vm.loadFavList(state.page + 1) },
+                                    fontSize = 12.sp, enabled = !state.loading)
+                            }
+                        }
                         Spacer(Modifier.height(12.dp))
                     }
                 }

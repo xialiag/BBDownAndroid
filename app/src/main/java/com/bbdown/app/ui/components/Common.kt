@@ -164,7 +164,9 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 @Composable
 fun EmptyState(text: String, modifier: Modifier = Modifier) {
     val c = AppTheme.colors
-    Box(modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+    // .empty-state{text-align:center;padding:40px 20px;color:var(--fg-dim)}
+    Box(modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 40.dp),
+        contentAlignment = Alignment.TopCenter) {
         Text(text, color = c.fgDim, fontSize = 13.sp)
     }
 }
