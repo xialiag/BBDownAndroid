@@ -232,7 +232,11 @@ private fun TabsBar(vm: AppViewModel) {
             } else if (vm.currentView == View.AddTask) {
                 // 原版：只有「解析后」的 renderEditor_ParseFlow 才有 subHeader；
                 // 空表单 renderAddTask 的 tabs 条是空的（实测 base 02_addtask 无返回头）
-                if (vm.videoInfo != null || vm.batchResults.isNotEmpty()) {
+                // 原版 renderCollectionSelection 是独立视图，subHeader 写入 #tabs；
+                // 此时编辑器整页被合集选择页替换
+                if (vm.collectionPanelOpen && vm.collectionInfo != null) {
+                    SubNavRow("选择合集视频", { vm.collectionPanelOpen = false })
+                } else if (vm.videoInfo != null || vm.batchResults.isNotEmpty()) {
                     SubNavRow("新建下载任务", { vm.resetAddTask() })
                 }
             } else if (vm.currentView == View.Settings) {

@@ -93,7 +93,7 @@ private val CODECS = listOf("avc" to "AVC", "hevc" to "HEVC", "av1" to "AV1")
  *  - 分P 选中状态用颜色插值过渡
  */
 @Composable
-fun AddTaskScreen(vm: AppViewModel) {
+private fun AddTaskForm(vm: AppViewModel) {
     val c = AppTheme.colors
     var keyword by remember { mutableStateOf(vm.addTaskInput) }
     var advanced by remember { mutableStateOf(false) }
@@ -112,7 +112,7 @@ fun AddTaskScreen(vm: AppViewModel) {
         add("forceHttp" to "强制HTTP")
     }
     // 换视频（videoInfo 变化）时复位合集面板，避免上一个视频的展开状态残留
-    LaunchedEffect(vm.videoInfo?.bvid) { showCollection = false }
+    LaunchedEffect(vm.videoInfo?.bvid) { vm.collectionPanelOpen = false }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).page(),
@@ -261,7 +261,7 @@ fun AddTaskScreen(vm: AppViewModel) {
                                 Text("共 ${vm.collectionVideos.size} 个视频", color = c.fgDim, fontSize = 11.sp,
                                     modifier = Modifier.padding(top = 2.dp))
                             }
-                            Style.Button("下载整个合集", { showCollection = true },
+                            Style.Button("下载整个合集", { vm.collectionPanelOpen = true },
                                 kind = Style.Kind.Primary, fontSize = 12.sp)
                         }
                         Spacer(Modifier.height(12.dp))
@@ -516,47 +516,7 @@ fun AddTaskScreen(vm: AppViewModel) {
             Spacer(Modifier.height(16.dp))
         }
 
-        // 合集选择面板（原版 renderCollectionSelection）
-        if (showCollection && vm.collectionInfo != null) {
-            Spacer(Modifier.height(16.dp))
-            Style.H2("选择合集视频")
-            Text("合集：${vm.collectionInfo?.title} · 共 ${vm.collectionVideos.size} 个视频",
-                color = c.fgDim, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Style.Button("全选", { vm.selectAllCollection(true) }, fontSize = 11.sp)
-                Style.Button("取消全选", { vm.selectAllCollection(false) }, fontSize = 11.sp)
-                Spacer(Modifier.weight(1f))
-                Text("${vm.collectionSelected.size}/${vm.collectionVideos.size} 已选",
-                    color = c.fgDim, fontSize = 11.sp)
-            }
-            Spacer(Modifier.height(8.dp))
-            vm.collectionVideos.forEachIndexed { i, v ->
-                val sel = vm.collectionSelected.contains(v.bvid)
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 2.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (sel) c.bgActive else c.bgInput)
-                        .clickable { vm.toggleCollectionItem(v.bvid) }
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        Modifier.size(14.dp).clip(RoundedCornerShape(4.dp))
-                            .background(if (sel) c.accent else c.pillBg)
-                            .border(1.dp, if (sel) c.accent else c.pillBorder, RoundedCornerShape(4.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) { if (sel) Text("✓", color = Color.White, fontSize = 10.sp) }
-                    Spacer(Modifier.width(8.dp))
-                    Text("${i + 1}. ${v.title}", color = c.fg, fontSize = 12.sp,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            Style.Button("下载选中视频 (${vm.collectionSelected.size})",
-                { vm.submitCollectionDownload() }, kind = Style.Kind.Primary, fill = true, fontSize = 14.sp)
-        }
 
-        Spacer(Modifier.height(24.dp))
     }
 }
 
@@ -814,5 +774,64 @@ private fun FilePatternVarsTable() {
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(c.borderLight))
         }
+    }
+}
+
+/**
+ * 新建下载页入口。原版 renderEditor 在 `_collectionVideos` 有值时整页替换为
+ * renderCollectionSelection（合集选择页），否则才是 renderAddTask/renderEditor_ParseFlow。
+ */
+@Composable
+fun AddTaskScreen(vm: AppViewModel) {
+    if (vm.collectionPanelOpen && vm.collectionInfo != null) {
+        CollectionSelectView(vm)
+    } else {
+        AddTaskForm(vm)
+    }
+}
+
+/** 合集选择页（原版 renderCollectionSelection, wv17_app.js:3375-3409） */
+@Composable
+private fun CollectionSelectView(vm: AppViewModel) {
+    val c = AppTheme.colors
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).page()) {
+    // 合集选择页（原版 renderCollectionSelection, wv17_app.js:3375-3409）：
+    //   subHeader『选择合集视频』→ #tabs 常驻条（AppRoot）
+    //   <p class="lead">合集：{title} · 共 N 个视频</p>
+    //   .compact-row{margin-bottom:12px}：全选 / 取消全选 / N/M 已选（右对齐，margin-left:auto）
+    //   .vc-list{gap:10px}：完整 videoCardHTML + checkboxData（默认全选）
+    //   .btn-row{margin-top:14px}：下载选中视频
+    if (vm.collectionInfo != null) {
+        Style.Lead("合集：${vm.collectionInfo?.title} · 共 ${vm.collectionVideos.size} 个视频")
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Style.Button("全选", { vm.selectAllCollection(true) },
+                fontSize = 11.sp, padV = 5.dp, padH = 10.dp)
+            Style.Button("取消全选", { vm.selectAllCollection(false) },
+                fontSize = 11.sp, padV = 5.dp, padH = 10.dp)
+            Spacer(Modifier.weight(1f))
+            Text("${vm.collectionSelected.size}/${vm.collectionVideos.size} 已选",
+                color = c.fgDim, fontSize = 11.sp)
+        }
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            vm.collectionVideos.forEachIndexed { i, v ->
+                StaggeredItem(i) {
+                    VideoCard(
+                        v,
+                        checked = vm.collectionSelected.contains(v.bvid),
+                        onClick = { vm.toggleCollectionItem(v.bvid) },
+                    )
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+            Style.Button("下载选中视频", { vm.submitCollectionDownload() },
+                kind = Style.Kind.Primary, fontSize = 14.sp)
+        }
+        Spacer(Modifier.height(16.dp))
+    }
     }
 }

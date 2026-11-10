@@ -297,6 +297,7 @@ class AppViewModel : ViewModel() {
         if (leaving == View.AddTask && view != View.AddTask) {
             clearAddTaskState()
             collectionInfo = null
+            collectionPanelOpen = false
             collectionVideos = emptyList()
             collectionSelected.clear()
         }
@@ -521,6 +522,8 @@ class AppViewModel : ViewModel() {
 
     /** 检测到的合集信息（null=不属于合集） */
     var collectionInfo by mutableStateOf<CollectionInfo?>(null)
+    /** 合集选择页是否打开（原版 renderCollectionSelection 是独立视图，subHeader 写入 #tabs） */
+    var collectionPanelOpen by mutableStateOf(false)
     /** 合集内视频列表 */
     var collectionVideos by mutableStateOf<List<VideoItem>>(emptyList())
     /** 合集内选中的 bvid */
