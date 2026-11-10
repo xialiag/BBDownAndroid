@@ -137,7 +137,9 @@ private fun AccountMainContent(vm: AppViewModel) {
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text(
                                             vm.userName.ifEmpty { if (vm.webLogin || vm.tvLogin) "已登录" else "未登录" },
-                                            color = c.fgBright, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                                            // .vip-name{color:#FB7299 !important}
+                                            color = if (vm.userIsVip) Color(0xFFFB7299) else c.fgBright,
+                                            fontSize = 15.sp, fontWeight = FontWeight.Medium,
                                         )
                                         // .uc-vip{ font-size:10px; padding:2px 8px; radius:4px;
                                         //          background:#FB7299; color:#fff; font-weight:600 }
@@ -183,8 +185,13 @@ private fun AccountMainContent(vm: AppViewModel) {
                 item {
                     Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         LoginSectionTitle("我的关注", Modifier.weight(1f))
+                        // .follow-count-small{font-size:11px;font-weight:400;color:fg-dim;margin-left:6px}
                         if (vm.followings.total > 0) {
-                            Text("共 ${vm.followings.total} 个", color = c.fgDim, fontSize = 10.5.sp)
+                            Text(
+                                "共 ${vm.followings.total} 个", color = c.fgDim,
+                                fontSize = 11.sp, fontWeight = FontWeight.Normal,
+                                modifier = Modifier.padding(start = 6.dp),
+                            )
                         }
                     }
                 }
@@ -479,7 +486,8 @@ private fun LoginView(vm: AppViewModel) {
                 if (mode == "web") "使用哔哩哔哩手机APP扫码登录网页版"
                 else "使用哔哩哔哩手机APP扫码授权TV版",
                 color = c.fgDim, fontSize = 12.5.sp,
-                modifier = Modifier.padding(bottom = 20.dp),   // .qr-desc{margin-bottom:20px}
+                // 原版内联 style="margin-bottom:14px" 覆盖了 CSS 的 20px
+                modifier = Modifier.padding(bottom = 14.dp),
             )
             // .qr-wrapper{width:200px;height:200px;background:#fff;border-radius:16px}
             Box(
