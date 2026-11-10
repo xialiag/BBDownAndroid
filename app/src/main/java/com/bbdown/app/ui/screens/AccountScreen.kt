@@ -125,7 +125,11 @@ private fun AccountMainContent(vm: AppViewModel) {
                     ) {
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Avatar(vm.userFace, vm.userName, 46.dp)
+                                // .uc-avatar-wrap{48x48;radius 50%;cursor:pointer} 点击进「授权管理」
+                                Box(
+                                    Modifier.size(48.dp).clip(CircleShape)
+                                        .clickable { vm.changeLoginView("manage") },
+                                ) { Avatar(vm.userFace, vm.userName, 48.dp) }
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
                                     // .uc-name-row{ display:flex; align-items:center; gap:6px }
@@ -178,30 +182,37 @@ private fun AccountMainContent(vm: AppViewModel) {
                 // 关注列表
                 item {
                     Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        SectionTitle("我的关注", Modifier.weight(1f))
+                        LoginSectionTitle("我的关注", Modifier.weight(1f))
                         if (vm.followings.total > 0) {
                             Text("共 ${vm.followings.total} 个", color = c.fgDim, fontSize = 10.5.sp)
                         }
                     }
                 }
-                // 分组
+                // .follow-tag-bar{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
                 if (vm.followTags.isNotEmpty()) {
                     item {
-                        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            val visible = listOf(0 to "全部") + vm.followTags.take(4)
-                            visible.forEach { (id, name) ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            (listOf(0 to "全部") + vm.followTags.take(5)).forEach { (id, name) ->
                                 FollowTag(name, vm.currentFollowTag == id) { vm.changeFollowTag(id) }
                             }
                         }
                     }
                 }
-                // 排序
+                // .follow-order-bar{display:flex;align-items:center;gap:8px;margin-bottom:10px;
+                //                   font-size:11px;color:fg-dim}
+                //   .follow-order-label「排序：」 + .follow-order-item（active: accent + bg-active + 600）
                 item {
-                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Pill("最常访问", vm.followOrder == "attention", { vm.changeFollowOrder("attention") })
-                        Pill("最近关注", vm.followOrder == "", { vm.changeFollowOrder("") })
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("排序：", color = c.fgDim, fontSize = 11.sp)
+                        FollowOrderItem("最常访问", vm.followOrder == "attention") { vm.changeFollowOrder("attention") }
+                        FollowOrderItem("最近关注", vm.followOrder == "") { vm.changeFollowOrder("") }
                     }
                 }
                 when {
@@ -231,7 +242,7 @@ private fun AccountMainContent(vm: AppViewModel) {
                 }
 
                 // 收藏夹
-                item { SectionTitle("我的收藏夹") }
+                item { LoginSectionTitle("我的收藏夹") }
                 when {
                     vm.favFoldersLoading && vm.favFolders.isEmpty() -> item { LoadingRow("加载收藏夹…") }
                     vm.favFoldersError != null && vm.favFolders.isEmpty() ->
@@ -327,13 +338,21 @@ private fun FavFolderCard(f: FavFolderItem, onClick: () -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // .ff-icon 28x28 圆角 8，accent-btn 实底白图标
+            // .ff-icon{28x28;radius 8;background accent-btn;color #fff} + 文件夹 SVG 16px
             Box(
                 Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(c.accentBtn),
                 contentAlignment = Alignment.Center,
-            ) { Text("★", color = Color.White, fontSize = 13.sp) }
+            ) {
+                com.bbdown.app.ui.SvgPath(
+                    "M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z",
+                    Color.White, Modifier.size(16.dp),
+                )
+            }
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
-                Text(f.title, color = c.fg, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // .ff-title{font-size:12.5px;color:fg-bright;font-weight:500}
+                Text(f.title, color = c.fgBright, fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("${f.mediaCount} 个视频", color = c.fgDim, fontSize = 10.5.sp)
             }
         }
@@ -418,7 +437,7 @@ private fun LoginPill(label: String, on: Boolean) {
         )
         Spacer(Modifier.width(4.dp))
         Text(
-            if (on) label else "$label 未登录",
+            label,
             color = if (on) c.success else c.fgDim,
             fontSize = 11.sp, fontWeight = FontWeight.Medium,
         )
@@ -547,23 +566,76 @@ private fun AuthManageItem(
     onAuth: () -> Unit, onCancel: () -> Unit,
 ) {
     val c = AppTheme.colors
+    // .auth-manage-item{padding:14px 16px;card-bg;border card-border;radius 12;gap 12}
+    //   .auth-active{border-color:rgba(137,209,133,.4)}
+    //   .am-icon{34x34;radius 9;bg-input;color fg-dim} / active{.15绿底+success}
+    //   .am-title{13.5px fg-bright 500} / .am-status{11.5px fg-dim} .ok{success}
+    //   .am-btn{12px;padding:7px 14px;radius 8}
     Row(
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(c.cardBg)
-            .border(1.dp, if (active) c.accent.copy(alpha = 0.4f) else c.cardBorder, RoundedCornerShape(12.dp))
-            .padding(14.dp),
+            .border(
+                1.dp,
+                if (active) Color(0x6689D185) else c.cardBorder,
+                RoundedCornerShape(12.dp),
+            )
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // .am-icon
+        Box(
+            Modifier.size(34.dp).clip(RoundedCornerShape(9.dp))
+                .background(if (active) Color(0x2689D185) else c.bgInput),
+            contentAlignment = Alignment.Center,
+        ) {
+            com.bbdown.app.ui.SvgPath(
+                "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93C7.05 19.44 4 16.08 4 12c0-.61.08-1.21.21-1.78L9 15v1c0 1.1.9 2 2 2v1.93z",
+                if (active) c.success else c.fgDim, Modifier.size(20.dp),
+            )
+        }
         Column(Modifier.weight(1f)) {
-            Text(title, color = c.fgBright, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(title, color = c.fgBright, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
             Text(
                 if (active) okText else noText,
                 color = if (active) c.success else c.fgDim,
                 fontSize = 11.5.sp, modifier = Modifier.padding(top = 2.dp),
             )
         }
-        if (active) Style.Button("取消授权", onCancel, kind = Style.Kind.Danger, fontSize = 12.sp)
-        else Style.Button("去授权", onAuth, fontSize = 12.sp)
+        if (active) Style.Button("取消授权", onCancel, kind = Style.Kind.Danger, fontSize = 12.sp, padV = 7.dp, padH = 14.dp)
+        else Style.Button("去授权", onAuth, fontSize = 12.sp, padV = 7.dp, padH = 14.dp)
+    }
+}
+
+/** `.follow-order-item{padding:2px 8px;border-radius:10px}`
+ *  `.active{color:accent;background:bg-active;font-weight:600}` */
+@Composable
+private fun FollowOrderItem(label: String, active: Boolean, onClick: () -> Unit) {
+    val c = AppTheme.colors
+    Text(
+        label, fontSize = 11.sp,
+        color = if (active) c.accent else c.fgDim,
+        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (active) c.bgActive else Color.Transparent)
+            .clickable { onClick() }
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    )
+}
+
+/**
+ * `.login-section-title{font-size:16px;font-weight:600;color:fg-bright;
+ *   margin:0 0 16px 0;padding-bottom:12px;border-bottom:1px solid card-border}`
+ * 账号页「我的关注 / 我的收藏夹」用它（带下边框的分区标题）。
+ */
+@Composable
+private fun LoginSectionTitle(text: String, modifier: Modifier = Modifier) {
+    val c = AppTheme.colors
+    Column(modifier.padding(bottom = 16.dp)) {
+        Text(text, color = c.fgBright, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(12.dp))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(c.cardBorder))
     }
 }
