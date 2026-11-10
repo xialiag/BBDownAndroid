@@ -430,10 +430,12 @@ object TaskManager {
                 val isTemp = name.endsWith(".dl") || name.endsWith(".vpart") ||
                     name.endsWith(".apart") || name.contains(".meta.")
                 if (!isTemp) return@forEach
-                // 临时文件名以某个输出文件名（去掉扩展名）为前缀
+                // 精确匹配「输出文件名去扩展名 + 临时后缀」，
+                // 不能用 startsWith(前缀)：同一合集里「第1集」「第10集」会互相误删
                 val hit = stems.any { stem ->
                     val base = stem.substringBeforeLast('.')
-                    name.startsWith(base) || name.startsWith(stem)
+                    name == "$base.dl" || name == "$base.vpart" || name == "$base.apart" ||
+                        name.startsWith("$base.meta.")
                 }
                 if (hit) {
                     Logger.i("TaskManager", "清理临时文件: ${name}")
@@ -463,7 +465,11 @@ object TaskManager {
                 val isTemp = name.endsWith(".dl") || name.endsWith(".vpart") ||
                     name.endsWith(".apart") || name.contains(".meta.")
                 if (!isTemp || f.lastModified() > cutoff) return@forEach
-                if (stems.any { name.startsWith(it) }) return@forEach
+                // 精确匹配当前任务的临时文件（同上，避免前缀误判）
+                if (stems.any { base ->
+                        name == "$base.dl" || name == "$base.vpart" || name == "$base.apart" ||
+                            name.startsWith("$base.meta.")
+                    }) return@forEach
                 freed += f.length()
                 if (f.delete()) n++
             }
