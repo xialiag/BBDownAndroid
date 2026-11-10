@@ -62,6 +62,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -573,8 +574,17 @@ private fun SidebarContent(vm: AppViewModel) {
         }
         // .sidebar-body{ padding:4px 0 } + 任务卡片列表（与原版 explorer 完全相同的卡片）
         if (vm.tasks.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.TopCenter) {
-                Text("暂无下载任务", color = c.fgDim, fontSize = 12.sp)
+            // .sb-empty{padding:24px 16px;font-size:12px;text-align:center;line-height:1.7}
+            //   文案两行：暂无下载任务<br>点击左侧「新建下载」开始
+            Box(
+                Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 24.dp),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Text(
+                    "暂无下载任务\n点击左侧「新建下载」开始",
+                    color = c.fgDim, fontSize = 12.sp, textAlign = TextAlign.Center,
+                    lineHeight = 20.4.sp,
+                )
             }
         } else {
             androidx.compose.foundation.lazy.LazyColumn(

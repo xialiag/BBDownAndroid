@@ -242,18 +242,21 @@ object Style {
         val pressed by interaction.collectIsPressedAsState()
         val scale by animateFloatAsState(if (pressed && enabled) 0.95f else 1f,
             spring(dampingRatio = 0.5f, stiffness = 900f), label = "btnScale")
+        // .btn-primary:disabled{background:var(--border-light);color:var(--fg-dim)}
+        val bgEff = if (enabled) bg else c.borderLight
+        val fgEff = if (enabled) fg else c.fgDim
         var m = modifier.scale(scale)
         if (fill) m = m.fillMaxWidth()
         if (height != null) m = m.height(height)
         Box(
-            m.clip(RoundedCornerShape(8.dp)).background(bg).border(1.dp, bd, RoundedCornerShape(8.dp))
+            m.clip(RoundedCornerShape(8.dp)).background(bgEff).border(1.dp, bd, RoundedCornerShape(8.dp))
                 .then(if (enabled) Modifier.clickable(interactionSource = interaction, indication = null, onClick = onClick) else Modifier)
                 // 实测：.btn-sec 有 border:1px 但 Compose border 不占尺寸 → +1dp 补偿；
                 // .btn-primary 无 border，行盒差由字体决定，不补。
                 .padding(horizontal = padH, vertical = if (kind == Kind.Secondary) padV + 1.dp else padV),
             contentAlignment = Alignment.Center,
         ) {
-            Text(text, color = if (enabled) fg else fg.copy(alpha = 0.35f), fontSize = fontSize,
+            Text(text, color = fgEff, fontSize = fontSize,
                 fontWeight = FontWeight.Medium, maxLines = 1)
         }
     }

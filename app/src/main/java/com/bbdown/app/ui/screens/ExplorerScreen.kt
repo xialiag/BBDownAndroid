@@ -115,8 +115,16 @@ private fun TaskListView(vm: AppViewModel, tasks: List<DownloadTask>) {
         // 分类筛选栏已上移到 #editor 顶部的 .tabs 常驻条（原版 renderTaskTabsBar 语义）
 
         if (filtered.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(30.dp), contentAlignment = Alignment.TopCenter) {
-                Text("该分类下暂无任务", color = c.fgDim, fontSize = 12.sp)
+            // 原版 .sb-empty 内联 style="padding:30px 16px" + line-height:1.7 + text-align:center
+            Box(
+                Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 30.dp),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Text(
+                    "该分类下暂无任务", color = c.fgDim, fontSize = 12.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    lineHeight = 20.4.sp,
+                )
             }
         } else {
             // .sb-items.main-task-list：卡片列表（.task-item margin:0 4px）
