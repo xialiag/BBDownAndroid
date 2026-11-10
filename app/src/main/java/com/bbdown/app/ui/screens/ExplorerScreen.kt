@@ -29,6 +29,9 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -223,8 +226,9 @@ private fun TaskCard(
             Box(
                 Modifier.align(Alignment.CenterStart).padding(start = 10.dp).size(20.dp)
                     .clip(RoundedCornerShape(percent = 50))
-                    .background(if (selected) c.accent else Color.Black.copy(alpha = 0.35f))
-                    .border(2.dp, if (selected) c.accent else Color.White.copy(alpha = 0.6f), RoundedCornerShape(percent = 50)),
+                    // .ti-check{background:rgba(0,0,0,.3);border:2px solid var(--border-light)}
+                    .background(if (selected) c.accent else Color.Black.copy(alpha = 0.3f))
+                    .border(2.dp, if (selected) c.accent else c.borderLight, RoundedCornerShape(percent = 50)),
                 contentAlignment = Alignment.Center,
             ) { if (selected) Text("✓", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
         }
@@ -236,63 +240,83 @@ private fun TaskCard(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.matchParentSize().alpha(0.93f),
             )
-            // .ti-shade：内阴影压暗，保证文字可读
+            // .ti-shade{box-shadow:inset 0 0 18px 8px rgba(0,0,0,.16), inset 0 0 36px 2px rgba(0,0,0,.06)}
+            // 只压暗边缘、中部保持封面清晰
             Box(
                 Modifier.matchParentSize().background(
                     Brush.radialGradient(
-                        listOf(Color.Black.copy(alpha = 0.10f), Color.Black.copy(alpha = 0.45f))
+                        0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.16f)
                     )
                 )
             )
         }
 
-        // .ti-progress：下载中从左向右的进度覆盖层
-        if (running && t.totalBytes > 0) {
-            Box(
-                Modifier
-                    .fillMaxWidth(t.progress.coerceIn(0f, 1f))
-                    .heightIn(min = 92.dp)
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(c.accent.copy(alpha = 0.18f), c.accent.copy(alpha = 0.06f))
-                        )
-                    )
-                    .width(0.dp)
-            )
-            // 右侧进度边界线
+        // .ti-progress{position:absolute;top:0;left:0;bottom:0;width:$pct%}
+        //   background:linear-gradient(90deg,rgba(251,114,153,.18),rgba(251,114,153,.06));
+        //   border-right:1.5px solid rgba(251,114,153,.45)
+        // 原版仅在 status 1/2/3（解析中/下载中/合并中）显示
+        if (t.isRunning) {
             Box(Modifier.matchParentSize()) {
-                Box(
-                    Modifier
-                        .fillMaxWidth(t.progress.coerceIn(0f, 1f))
-                        .heightIn(min = 92.dp)
-                )
+                Row(
+                    Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.Start,
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxHeight().fillMaxWidth(t.progress.coerceIn(0f, 1f))
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(c.accent.copy(alpha = 0.18f), c.accent.copy(alpha = 0.06f))
+                                )
+                            )
+                            // border-right:1.5px solid rgba(251,114,153,.45)
+                            .drawBehind {
+                                drawLine(
+                                    color = c.accent.copy(alpha = 0.45f),
+                                    start = Offset(size.width - 1.5f / 2, 0f),
+                                    end = Offset(size.width - 1.5f / 2, size.height),
+                                    strokeWidth = 1.5f,
+                                )
+                            }
+                    )
+                }
             }
         }
 
-        // 内容层
-        Box(Modifier.matchParentSize().padding(if (manageMode) androidx.compose.foundation.layout.PaddingValues(start = 40.dp, top = 14.dp, end = 14.dp, bottom = 14.dp) else androidx.compose.foundation.layout.PaddingValues(14.dp))) {
-            // .ti-index 左上 #序号
+        // 覆盖层：.ti-index{top:6px;left:8px} / .ti-bv{bottom:6px;right:8px}
+        // 二者是相对 .task-item 绝对定位（卡片 padding 之外），所以单独一层、不套 14dp padding
+        Box(Modifier.matchParentSize()) {
             Text(
                 "#$index",
                 color = c.accent.copy(alpha = 0.55f),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.5.sp,
-                modifier = Modifier.align(Alignment.TopStart),
+                modifier = Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = 6.dp),
             )
-            // .ti-bv 右下 BV号
             val bv = extractBv(t.url)
             if (bv.isNotEmpty()) {
+                // --ti-bv-color：深色 rgba(255,255,255,.45)
                 Text(
                     bv,
                     color = if (hasCover) Color.White.copy(alpha = 0.45f) else c.fgDim,
                     fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Medium,
                     fontFamily = MonoFamily,
-                    modifier = Modifier.align(Alignment.BottomEnd),
+                    letterSpacing = 0.3.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 6.dp)
+                        .widthIn(max = 120.dp),
                 )
             }
-            // .ti-body 底部对齐：标题 + 状态
-            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(end = 60.dp)) {
+        }
+
+        // .ti-body{align-self:flex-end;padding-bottom:2px}：卡片内 14dp padding
+        Box(Modifier.matchParentSize().padding(
+            if (manageMode) PaddingValues(start = 40.dp, top = 14.dp, end = 14.dp, bottom = 14.dp)
+            else PaddingValues(14.dp)
+        )) {
+            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(end = 60.dp, bottom = 2.dp)) {
                 Text(
                     t.title,
                     color = if (hasCover) Color.White else c.fg,
@@ -306,10 +330,11 @@ private fun TaskCard(
                     StatusDot(t.status, hasCover)
                     Spacer(Modifier.width(6.dp))
                     Text(
+                        // 真值 .ti-sub 内容 = statusDot + (pageCount>1 ? " · NP" : "")，
+                        // 不含百分比（进度由 .ti-progress 覆盖层表达）
                         buildString {
                             append(statusText(t.status))
                             if (t.pages.size > 1) append(" · ${t.pages.size}P")
-                            if (running) append(" · $pct%")
                         },
                         color = if (hasCover) Color.White.copy(alpha = 0.85f) else c.fgDim,
                         fontSize = 11.sp,
