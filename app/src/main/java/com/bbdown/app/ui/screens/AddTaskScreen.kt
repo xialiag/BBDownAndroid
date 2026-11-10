@@ -145,11 +145,12 @@ fun AddTaskScreen(vm: AppViewModel) {
                 )
             }
             Spacer(Modifier.width(8.dp))
+            // 原版「解析」按钮始终可点击（无 disabled 态）；空输入时由 VM toast「请输入链接」
             Style.Button(
                 if (vm.addTaskLoading) "解析中" else "解析",
                 onClick = { vm.parseAndLoad(keyword) },
                 kind = Style.Kind.Primary,
-                enabled = !vm.addTaskLoading && keyword.isNotBlank(),
+                enabled = !vm.addTaskLoading,
             )
         }
 

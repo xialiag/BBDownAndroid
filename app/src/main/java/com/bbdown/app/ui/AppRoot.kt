@@ -88,7 +88,7 @@ private data class NavItem(val view: View, val icon: ImageVector, val label: Str
 private val NAV_ITEMS = listOf(
     NavItem(View.Explorer, BBIcons.Explorer, "任务列表"),
     NavItem(View.AddTask, BBIcons.AddTask, "新建下载"),
-    NavItem(View.Search, BBIcons.Search, "搜索"),
+    NavItem(View.Search, BBIcons.Search, "搜索UP主"),
     NavItem(View.Account, BBIcons.Account, "账号"),
 )
 

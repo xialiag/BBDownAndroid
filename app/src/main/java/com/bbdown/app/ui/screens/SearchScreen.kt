@@ -140,6 +140,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.SearchForm(
     keyword: String,
     onKeywordChange: (String) -> Unit,
 ) {
+    val c = AppTheme.colors
     Style.Lead("搜索B站UP主或视频，支持直接下载")
 
     // .search-type-tabs：整体容器 + 内部按钮（选中项 accent 底白字）
@@ -156,16 +157,21 @@ private fun androidx.compose.foundation.layout.ColumnScope.SearchForm(
             onValueChange = onKeywordChange,
             modifier = Modifier.weight(1f),
             placeholder = if (vm.searchMode == 0) "输入UP主名称…" else "输入视频关键词…",
-            height = 44.dp,
         )
         Spacer(Modifier.width(8.dp))
         Style.Button(
             "搜索", { vm.search(keyword) },
             kind = Style.Kind.Primary,
             enabled = !vm.searchLoading,
-            height = 44.dp,
         )
     }
+    // 原版提示行（input 下方 margin-top:6px，常驻）
+    Text(
+        if (vm.searchMode == 0) "搜索UP主，查看投稿视频列表，支持直接下载"
+        else "搜索视频，点击直接下载或查看详情",
+        color = c.fgDim, fontSize = 11.sp,
+        modifier = Modifier.padding(top = 6.dp),
+    )
     Spacer(Modifier.height(10.dp))
 
     AnimatedVisibility(visible = vm.searchLoading, enter = fadeIn(tween(150)), exit = fadeOut(tween(120))) {
