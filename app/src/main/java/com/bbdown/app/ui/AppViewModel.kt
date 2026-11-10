@@ -123,6 +123,31 @@ class AppViewModel : ViewModel() {
 
     fun changeTaskFilter(f: String) { taskFilter = f }
 
+    /** 滑动选中锚点（原版 _taskSwipeAnchor）：管理模式下滑动做范围选择 */
+    var taskSwipeAnchor by mutableStateOf<String?>(null)
+
+    /**
+     * 进入任务管理模式（原版 enterTaskManage）：
+     * 非管理模式下左右滑动任务卡触发，清空选择后选中被滑的那张。
+     */
+    fun enterTaskManage(taskId: String?) {
+        manageMode = true
+        taskSelected.clear()
+        if (taskId != null) taskSelected.add(taskId)
+        taskSwipeAnchor = taskId
+    }
+
+    /** 管理模式下滑动：把锚点到当前卡之间（含）的任务全部选中（原版 swipeSelectTask） */
+    fun swipeSelectTask(id: String) {
+        val list = filteredTasks()
+        val anchor = taskSwipeAnchor ?: run { toggleTaskSelect(id); taskSwipeAnchor = id; return }
+        val ai = list.indexOfFirst { it.taskId == anchor }
+        val bi = list.indexOfFirst { it.taskId == id }
+        if (ai < 0 || bi < 0) { toggleTaskSelect(id); taskSwipeAnchor = id; return }
+        val range = if (ai <= bi) list.subList(ai, bi + 1) else list.subList(bi, ai + 1)
+        range.forEach { if (!taskSelected.contains(it.taskId)) taskSelected.add(it.taskId) }
+    }
+
     fun toggleTaskSelect(id: String) {
         if (taskSelected.contains(id)) taskSelected.remove(id) else taskSelected.add(id)
         if (taskSelected.isEmpty()) manageMode = false

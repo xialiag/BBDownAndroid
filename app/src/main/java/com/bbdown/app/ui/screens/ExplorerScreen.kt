@@ -17,6 +17,8 @@ import androidx.compose.animation.with
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -139,6 +141,10 @@ private fun TaskListView(vm: AppViewModel, tasks: List<DownloadTask>) {
                         t, idx + 1,
                         manageMode = vm.manageMode,
                         selected = vm.taskSelected.contains(t.taskId),
+                        onSwipe = {
+                            if (vm.manageMode) vm.swipeSelectTask(t.taskId)
+                            else vm.enterTaskManage(t.taskId)
+                        },
                     ) {
                         if (vm.manageMode) vm.toggleTaskSelect(t.taskId) else vm.selectedTaskId = t.taskId
                     }
@@ -167,6 +173,7 @@ private fun TaskCard(
     index: Int,
     manageMode: Boolean = false,
     selected: Boolean = false,
+    onSwipe: (Float) -> Unit = {},
     onClick: () -> Unit,
 ) {
     val c = AppTheme.colors
@@ -189,6 +196,24 @@ private fun TaskCard(
                 if (manageMode && selected) Modifier.border(2.dp, c.accent, RoundedCornerShape(12.dp))
                 else Modifier
             )
+            // 原版 bindTaskItemEvents：横向拖动 >10px 记为滑动，松手时 |dx|>50 触发
+            //   非管理模式 → enterTaskManage(该卡)；管理模式 → swipeSelectTask 范围选择
+            .pointerInput(t.taskId, manageMode) {
+                var startX = 0f
+                var dx = 0f
+                var dragged = false
+                detectHorizontalDragGestures(
+                    onDragStart = { startX = it.x; dx = 0f; dragged = false },
+                    onHorizontalDrag = { _, delta ->
+                        dx += delta
+                        if (kotlin.math.abs(dx) > 10f) dragged = true
+                    },
+                    onDragEnd = {
+                        if (dragged && kotlin.math.abs(dx) > 50f) onSwipe(dx)
+                    },
+                    onDragCancel = { },
+                )
+            }
             .clickable { onClick() },
     ) {
         // .ti-check：管理模式下的圆形勾选框
