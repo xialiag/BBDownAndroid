@@ -219,6 +219,11 @@ private fun TabsBar(vm: AppViewModel) {
                 val anyLogin = vm.webLogin || vm.tvLogin
                 val fav = vm.currentFavFolder
                 when {
+                    // 原版 subHeader 写入 #tabs：auth 视图标题为该方式名，返回主视图
+                    vm.loginView == "auth" -> SubNavRow(
+                        if (vm.loginMode == "web") "网页版登录" else "TV版授权",
+                        { vm.changeLoginView("main") },
+                    )
                     vm.loginView == "manage" && anyLogin -> SubNavRow("授权管理", { vm.changeLoginView("main") })
                     // 原版收藏夹页的 subHeader 只有标题，sn-actions 为空：
                     // 全选/下载选中/已选计数都在页内 .compact-row（renderFavListView）

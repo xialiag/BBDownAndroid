@@ -72,6 +72,11 @@ fun AccountScreen(vm: AppViewModel) {
     // 注意：Composable 内不能写 return（非局部返回会破坏 Compose slot table 导致
     // ArrayIndexOutOfBoundsException at Stack.pop）。这里用 when 表达式作分支。
     when {
+        // 原版 _loginView==='auth'：从「授权管理」点「去授权」进入，只显示目标方式的二维码，
+        // H1 用该方式名称，且没有 .login-switch-hint（wv17_app.js:2329-2366）
+        vm.loginView == "auth" -> LoginView(
+            vm, authTitle = if (vm.loginMode == "web") "网页版登录" else "TV版授权",
+        )
         vm.loginView == "manage" && anyLogin -> AuthManageView(vm)
         !anyLogin -> LoginView(vm)
         else -> AccountMainContent(vm)
@@ -552,13 +557,15 @@ private fun LoginPill(label: String, on: Boolean) {
  *   .login-switch-link{ color:accent; font-weight:500 }
  */
 @Composable
-private fun LoginView(vm: AppViewModel) {
+private fun LoginView(vm: AppViewModel, authTitle: String? = null) {
     val c = AppTheme.colors
     val mode = vm.loginMode
+    // authTitle != null → 原版 _loginView==='auth' 形态：H1 为方式名、无切换提示
+    val isAuth = authTitle != null
     LaunchedEffect(mode) { vm.startQrLogin(mode) }
 
     Column(Modifier.fillMaxSize().page()) {
-        Style.H1("账号管理")
+        Style.H1(authTitle ?: "账号管理")
         Column(
             Modifier.fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
@@ -624,8 +631,9 @@ private fun LoginView(vm: AppViewModel) {
             }
           }
           // .login-switch-hint{text-align:center;padding:14px 0 2px;font-size:12px;line-height:1.6}
-          // 原版此块在 .login-section 内部（wv17_app.js L2426），不在卡片外
-          Row(
+          // 原版此块在 .login-section 内部（wv17_app.js L2426），不在卡片外；
+          // 且 auth 视图没有该块（L2329-2366）
+          if (!isAuth) Row(
             Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 2.dp),
             horizontalArrangement = Arrangement.Center,
           ) {
