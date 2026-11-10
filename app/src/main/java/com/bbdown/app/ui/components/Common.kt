@@ -256,13 +256,14 @@ fun ActivityIconButton(
         PressableBox(onClick = onClick, modifier = Modifier.size(Dimens.activityBtn)) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { icon(color) }
         }
-        // 选中指示条：高度/透明度一起动画，切换时有种"滑过去"的感觉
+        // 选中指示条：真值 .ab-btn.active::before{left:0;top:8px;bottom:8px;width:3px}
+        // → 48dp 高减上下各 8dp = 32dp；高度/透明度一起动画
         val barHeight by animateFloatAsState(if (selected) 1f else 0f, spring(stiffness = 500f), label = "barH")
         Box(
             Modifier
                 .align(Alignment.CenterStart)
                 .width(3.dp)
-                .height(28.dp * barHeight)
+                .height(32.dp * barHeight)
                 .alpha(barHeight)
                 .clip(RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp))
                 .background(c.accent)
