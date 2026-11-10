@@ -476,11 +476,12 @@ class AppViewModel : ViewModel() {
                     coroutineScope {
                         chunk.map { url ->
                             async {
-                                runCatching { bridgeResolveVideo(url) }.getOrNull()
-                                    ?.let { it.url to it.info }
+                                // 带上原始 url：原版失败项文案是 "${r.url}: ${r.error}"
+                                url to runCatching { bridgeResolveVideo(url) }.getOrNull()
                             }
-                        }.awaitAll().forEach { pair ->
-                            if (pair == null) errList.add("解析失败")
+                        }.awaitAll().forEach { (srcUrl, res) ->
+                            val pair = res?.let { it.url to it.info }
+                            if (pair == null) errList.add("$srcUrl: 解析失败")
                             else {
                                 okList.add(VideoItem(
                                     bvid = pair.second.bvid.ifEmpty { pair.first },

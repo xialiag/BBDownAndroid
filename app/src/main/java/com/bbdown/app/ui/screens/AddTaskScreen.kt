@@ -98,6 +98,19 @@ fun AddTaskScreen(vm: AppViewModel) {
     var keyword by remember { mutableStateOf(vm.addTaskInput) }
     var advanced by remember { mutableStateOf(false) }
     var showCollection by remember { mutableStateOf(false) }
+    // 原版 downloadOptsHTML 的高级复选框（按内容模式过滤，wv17_app.js:1420-1428）
+    fun advItemsFor(mode: String): List<Pair<String, String>> = buildList {
+        if (mode == "all") {
+            add("skipSubtitle" to "跳过字幕")
+            add("skipCover" to "跳过封面")
+            add("skipMux" to "跳过混流")
+            add("downloadDanmaku" to "附带弹幕")
+        }
+        if (mode == "all" || mode == "subtitle_only") add("skipAi" to "跳过AI字幕")
+        if (mode == "all" || mode == "video_only") add("videoAscending" to "视频升序(最小体积)")
+        if (mode == "all" || mode == "audio_only") add("audioAscending" to "音频升序(最小体积)")
+        add("forceHttp" to "强制HTTP")
+    }
     // 换视频（videoInfo 变化）时复位合集面板，避免上一个视频的展开状态残留
     LaunchedEffect(vm.videoInfo?.bvid) { showCollection = false }
 
@@ -356,18 +369,7 @@ fun AddTaskScreen(vm: AppViewModel) {
                             exit = shrinkVertically(tween(180)) + fadeOut(tween(140)),
                         ) {
                             // 条件与原版一致（wv17_app.js L1418-1430）
-                            val advItems = buildList {
-                                if (advMode == "all") {
-                                    add("skipSubtitle" to "跳过字幕")
-                                    add("skipCover" to "跳过封面")
-                                    add("skipMux" to "跳过混流")
-                                    add("downloadDanmaku" to "附带弹幕")
-                                }
-                                if (advMode == "all" || advMode == "subtitle_only") add("skipAi" to "跳过AI字幕")
-                                if (advMode == "all" || advMode == "video_only") add("videoAscending" to "视频升序(最小体积)")
-                                if (advMode == "all" || advMode == "audio_only") add("audioAscending" to "音频升序(最小体积)")
-                                add("forceHttp" to "强制HTTP")
-                            }
+                            val advItems = advItemsFor(advMode)
                             Column(Modifier.padding(top = 8.dp)) {
                                 OptionCard {
                                     advItems.forEachIndexed { i, (key, label) ->
@@ -420,31 +422,89 @@ fun AddTaskScreen(vm: AppViewModel) {
             }
         }
 
-        // 批量解析结果
+        // 批量解析结果 —— 严格对照 renderBatchFlow（wv17_app.js:1543-1586）：
+        //   <p class="lead">共 N 个视频，M 个解析成功[，K个失败]</p>
+        //   失败项 .batch-error-item{color:error;font-size:12px;padding:4px 0}，文案 "url: error"
+        //   <div class="vc-list"> 成功项用 videoCardHTML（完整视频卡片，序号从 1 开始）
         if (vm.batchResults.isNotEmpty() || vm.batchErrors.isNotEmpty()) {
-            SectionTitle("批量解析结果：成功 ${vm.batchResults.size} 个" +
-                if (vm.batchErrors.isNotEmpty()) "，失败 ${vm.batchErrors.size} 个" else "")
-            vm.batchResults.forEachIndexed { i, item ->
-                StaggeredItem(i) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = 3.dp)
-                            .clip(RoundedCornerShape(Dimens.radiusSm))
-                            .background(c.cardBg).padding(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("✓", color = c.success, fontSize = 12.sp)
-                        Spacer(Modifier.width(8.dp))
-                        Text(item.title, color = c.fg, fontSize = 11.5.sp,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            val total = vm.batchResults.size + vm.batchErrors.size
+            Style.Lead(
+                "共 $total 个视频，${vm.batchResults.size} 个解析成功" +
+                    if (vm.batchErrors.isNotEmpty()) "，${vm.batchErrors.size}个失败" else ""
+            )
+            if (vm.batchErrors.isNotEmpty()) {
+                Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+                    vm.batchErrors.forEach { e ->
+                        Text(e, color = c.error, fontSize = 12.sp,
+                            modifier = Modifier.padding(vertical = 4.dp))
                     }
                 }
             }
-            vm.batchErrors.forEach { e ->
-                Text("✗ $e", color = c.error, fontSize = 11.sp, modifier = Modifier.padding(vertical = 2.dp))
-            }
-            Spacer(Modifier.height(14.dp))
-            // 原版「批量下载全部」按钮（renderBatchFlow 的 btnAction）
             if (vm.batchResults.isNotEmpty()) {
+                // .vc-list{gap:10px}；点击卡片进入详情（原版此页卡片无 onclick，仅展示）
+                Column(Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    vm.batchResults.forEachIndexed { i, item ->
+                        StaggeredItem(i) {
+                            VideoCard(item) { vm.navigateToAddTaskWith(item.bvid) }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                // 原版批量页同样渲染 downloadOptsHTML(optsCfg)：
+                //   .compact-opts 里只有「内容」（showStreams:false 隐藏视频流/音频流）
+                val batchMode = vm.settings["downloadMode"] ?: "all"
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CsField("内容") {
+                        CsDropdown(
+                            label = DOWNLOAD_MODES.firstOrNull { it.first == batchMode }?.second
+                                ?: "完整下载",
+                            options = DOWNLOAD_MODES.map { it.second },
+                            selectedIndex = DOWNLOAD_MODES.indexOfFirst { it.first == batchMode }
+                                .coerceAtLeast(0),
+                            onSelect = { vm.saveSetting("downloadMode", DOWNLOAD_MODES[it].first) },
+                        )
+                    }
+                }
+                if (batchMode == "all" || batchMode == "video_only" ||
+                    batchMode == "audio_only" || batchMode == "subtitle_only"
+                ) {
+                    Spacer(Modifier.height(12.dp))
+                    PressableBox(onClick = { advanced = !advanced },
+                        modifier = Modifier.padding(vertical = 4.dp)) {
+                        Text((if (advanced) "▾ " else "▸ ") + "高级选项",
+                            color = c.fgTitle, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    }
+                    AnimatedVisibility(
+                        visible = advanced,
+                        enter = expandVertically(tween(220)) + fadeIn(tween(160)),
+                        exit = shrinkVertically(tween(180)) + fadeOut(tween(140)),
+                    ) {
+                        Column(Modifier.padding(top = 8.dp)) {
+                            OptionCard {
+                                advItemsFor(batchMode).forEach { (key, label) ->
+                                    OptionRow(
+                                        label = label,
+                                        checked = vm.settings[key] == "true",
+                                        last = false,
+                                        onToggle = {
+                                            val on = vm.settings[key] == "true"
+                                            vm.saveSetting(key, if (on) "false" else "true")
+                                        },
+                                    )
+                                }
+                                // isCollection:true → 命名模板用合集版本（wv17_app.js:1432-1444）
+                                PatternField("合集命名模板", "filePatternCollection",
+                                    "{collectionIndex}. {pageTitle}", vm)
+                                PatternField("合集多P命名模板", "filePatternCollectionMultiPage",
+                                    "{collectionIndex}. {videoTitle} P{pageNumber}", vm)
+                                FilePatternVarsTable()
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                // 原版 downloadOptsHTML 的 btnLabel「批量下载全部」
                 Style.Button(
                     "批量下载全部",
                     { vm.submitBatchDownload() },
