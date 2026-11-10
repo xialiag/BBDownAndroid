@@ -596,11 +596,12 @@ private fun AuthManageView(vm: AppViewModel) {
     Column(Modifier.fillMaxSize().page()) {
         // 返回头已上移到 .tabs 常驻条（原版 subHeader 写入 #tabs）
         Style.H1("授权管理")
-        Spacer(Modifier.height(12.dp))
+        // .auth-manage-list{display:flex;flex-direction:column;gap:10px;margin-top:4px}
+        Spacer(Modifier.height(4.dp))
         AuthManageItem("网页版登录", vm.webLogin, "已登录", "未登录",
             onAuth = { vm.loginMode = "web"; vm.changeLoginView("auth") },
             onCancel = { vm.logout(false) })
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
         AuthManageItem("TV版授权", vm.tvLogin, "已授权", "未授权",
             onAuth = { vm.loginMode = "tv"; vm.changeLoginView("auth") },
             onCancel = { vm.logout(true) })

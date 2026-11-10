@@ -1,5 +1,6 @@
 package com.bbdown.app.ui.style
 
+import com.bbdown.app.ui.SvgPath
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -221,7 +222,7 @@ object Style {
 
     // ==================== 按钮 ====================
 
-    enum class Kind { Primary, Secondary, Danger, Ghost }
+    enum class Kind { Primary, Secondary, Danger, Ghost, Outline }
 
     /** `.btn{ padding:9px 18px; font-size:13px; border-radius:8px; font-weight:500 }` */
     @Composable
@@ -236,6 +237,9 @@ object Style {
         fill: Boolean = false,
         padV: Dp = 9.dp,
         padH: Dp = 18.dp,
+        // 原版 .btn{display:inline-flex;align-items:center;gap:6px}，部分按钮带 14px 内联 SVG
+        // （任务详情 暂停/继续下载/重试/删除）。传 24x24 viewBox 的 path d。
+        iconPath: String? = null,
     ) {
         val c = AppTheme.colors
         val (bg, fg, bd) = when (kind) {
@@ -243,6 +247,8 @@ object Style {
             Kind.Secondary -> Triple(c.bgInput, c.fg, c.borderLight)
             Kind.Danger -> Triple(c.dangerBg, c.dangerFg, Color.Transparent)
             Kind.Ghost -> Triple(Color.Transparent, c.fgDim, Color.Transparent)
+            // .da-delete{background:transparent;color:fg-dim;border:1px solid var(--border-light)}
+            Kind.Outline -> Triple(Color.Transparent, c.fgDim, c.borderLight)
         }
         val interaction = remember { MutableInteractionSource() }
         val pressed by interaction.collectIsPressedAsState()
@@ -259,11 +265,20 @@ object Style {
                 .then(if (enabled) Modifier.clickable(interactionSource = interaction, indication = null, onClick = onClick) else Modifier)
                 // 实测：.btn-sec 有 border:1px 但 Compose border 不占尺寸 → +1dp 补偿；
                 // .btn-primary 无 border，行盒差由字体决定，不补。
-                .padding(horizontal = padH, vertical = if (kind == Kind.Secondary) padV + 1.dp else padV),
+                .padding(horizontal = padH, vertical = if (kind == Kind.Secondary || kind == Kind.Outline) padV + 1.dp else padV),
             contentAlignment = Alignment.Center,
         ) {
-            Text(text, color = fgEff, fontSize = fontSize,
-                fontWeight = FontWeight.Medium, maxLines = 1)
+            if (iconPath == null) {
+                Text(text, color = fgEff, fontSize = fontSize,
+                    fontWeight = FontWeight.Medium, maxLines = 1)
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+                    SvgPath(iconPath, fgEff, Modifier.size(14.dp))
+                    Text(text, color = fgEff, fontSize = fontSize,
+                        fontWeight = FontWeight.Medium, maxLines = 1)
+                }
+            }
         }
     }
 

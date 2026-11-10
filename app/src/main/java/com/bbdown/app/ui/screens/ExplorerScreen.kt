@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -427,10 +428,9 @@ private fun TaskDetail(vm: AppViewModel, t: DownloadTask) {
     LazyColumn(Modifier.fillMaxSize().page()) {
         // 标题
         item {
-            // .detail-title{font-size:17px;font-weight:500;color:fg-bright;margin:0 0 4px;line-height:1.35}
-            Text(t.title, color = c.fgBright, fontSize = 17.sp, fontWeight = FontWeight.Medium,
-                lineHeight = 23.sp)
-            Spacer(Modifier.height(4.dp))
+            // 真值 renderTaskDetail 用 <h1>${t.title}</h1>（wv17_app.js:1159），
+            // 即 .view h1{font-size:20px;font-weight:300;margin:0 0 4px}，不是 .detail-title。
+            Style.H1(t.title)
             // .detail-meta{color:fg-dim;font-size:12px;margin-bottom:16px}
             Text(
                 buildString {
@@ -517,16 +517,6 @@ private fun TaskDetail(vm: AppViewModel, t: DownloadTask) {
             }
             Spacer(Modifier.height(14.dp))
         }
-        // 错误
-        if (t.errorMsg.isNotEmpty()) {
-            item {
-                Text(t.errorMsg, color = c.error, fontSize = 12.sp,
-                    modifier = Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(4.dp)).background(c.errorBg)
-                        .padding(10.dp))
-                Spacer(Modifier.height(10.dp))
-            }
-        }
         // .stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0}
         item {
             Spacer(Modifier.height(14.dp))
@@ -589,20 +579,28 @@ private fun TaskDetail(vm: AppViewModel, t: DownloadTask) {
                 // 暂停/继续/重试：btn-primary + 14px 图标（wv17_app.js L1194-1196）
                 when {
                     running || t.status == DownloadTask.STATUS_PENDING ->
-                        Style.Button("暂停", { vm.pauseTask(t.taskId) }, kind = Style.Kind.Primary, fontSize = 13.sp)
+                        Style.Button("暂停", { vm.pauseTask(t.taskId) }, kind = Style.Kind.Primary, fontSize = 13.sp,
+                            modifier = Modifier.widthIn(min = 110.dp),  // .da-toggle{min-width:110px}
+                            iconPath = "M6 5h4v14H6zm8 0h4v14h-4z")
                     t.status == DownloadTask.STATUS_PAUSED ->
-                        Style.Button("继续下载", { vm.resumeTask(t.taskId) }, kind = Style.Kind.Primary, fontSize = 13.sp)
+                        Style.Button("继续下载", { vm.resumeTask(t.taskId) }, kind = Style.Kind.Primary, fontSize = 13.sp,
+                            modifier = Modifier.widthIn(min = 110.dp),
+                            iconPath = "M8 5v14l11-7z")
                     t.status == DownloadTask.STATUS_FAILED || t.status == DownloadTask.STATUS_CANCELED ->
-                        Style.Button("重试", { vm.retryTask(t.taskId) }, kind = Style.Kind.Primary, fontSize = 13.sp)
+                        Style.Button("重试", { vm.retryTask(t.taskId) }, kind = Style.Kind.Primary, fontSize = 13.sp,
+                            modifier = Modifier.widthIn(min = 110.dp),
+                            iconPath = "M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.74 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z")
                 }
                 // 取消下载：btn-danger（仅运行中）
                 if (running) {
-                    Style.Button("取消下载", { vm.cancelTask(t.taskId) }, kind = Style.Kind.Danger, fontSize = 13.sp)
+                    Style.Button("取消下载", { vm.cancelTask(t.taskId) }, kind = Style.Kind.Danger, fontSize = 13.sp,
+                        modifier = Modifier.widthIn(min = 90.dp))  // .da-sec{min-width:90px}
                 }
                 // 删除：da-delete（透明底 + border-light 边框），且仅「非运行中且未完成」时显示
                 if (!running && t.status != DownloadTask.STATUS_DONE) {
                     Style.Button("删除", { vm.removeTask(t.taskId); vm.selectedTaskId = null },
-                        kind = Style.Kind.Ghost, fontSize = 13.sp, padV = 8.dp, padH = 14.dp)
+                        kind = Style.Kind.Outline, fontSize = 13.sp, padV = 8.dp, padH = 14.dp,
+                        iconPath = "M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z")
                 }
             }
             Spacer(Modifier.height(24.dp))
