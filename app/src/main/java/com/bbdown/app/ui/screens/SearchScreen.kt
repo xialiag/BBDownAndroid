@@ -202,7 +202,7 @@ private fun UpperResultList(vm: AppViewModel) {
     // 非空态是 <p class="lead">找到 N 个UP主</p>（:1884），不是 11.5sp 小字。
     if (vm.upperResults.isEmpty()) {
         EmptyState("未找到相关UP主")
-    } else LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    } else LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Style.Lead("找到 ${vm.upperResults.size} 个UP主") }
         itemsIndexed(vm.upperResults, key = { i, u -> "${u.mid}@$i" }) { i, u ->
             StaggeredItem(i) { UpperCard(u) { vm.openUpper(u) } }
@@ -211,6 +211,18 @@ private fun UpperResultList(vm: AppViewModel) {
     }
 }
 
+/**
+ * UP 主搜索结果卡片。严格对照 `renderSearchResultList`（wv17_app.js:1888）与
+ * `.upper-card` CSS（wv17_app.css:973-1003）：
+ *   .upper-card{ display:flex; align-items:center; gap:14px; padding:14px;
+ *                card-bg; border 1px; radius 12 }
+ *   .uc-avatar-wrap{52x52} + .official-badge{15x15; bottom/right -1px; border 1.5px card-bg}
+ *   .uc-name{14px;600;fg-bright;margin-bottom:2px}            ← 无 V 徽标（badge 在头像上）
+ *   .uc-uid{11.5px;fg-dim;mono;margin-bottom:2px}             renderUpperUid → "UID: xxx"
+ *   .uc-sign{12px;fg-dim;line-height 1.4;1 行 ellipsis}       ← 空时用默认文案，仍渲染
+ *   .uc-stats{display:flex;gap:12px;margin-top:4px} / .uc-stat{11px;fg-dim}
+ *   .uc-arrow{18px;fill fg-dim;opacity .5}
+ */
 @Composable
 private fun UpperCard(u: UpperItem, onClick: () -> Unit) {
     val c = AppTheme.colors
@@ -222,29 +234,47 @@ private fun UpperCard(u: UpperItem, onClick: () -> Unit) {
             .border(1.dp, c.cardBorder, RoundedCornerShape(Spec.UpperCard.radius))
             .padding(Spec.UpperCard.padding),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Avatar(u.face, u.uname, 40.dp)
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(u.uname, color = c.fgBright, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (u.officialType >= 0) {
-                        Spacer(Modifier.width(4.dp))
-                        Text("V", color = c.accent, fontSize = 9.sp,
-                            modifier = Modifier.clip(CircleShape).background(c.accent.copy(alpha = 0.2f))
-                                .padding(horizontal = 4.dp, vertical = 1.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spec.UpperCard.gap),
+        ) {
+            // .uc-avatar-wrap{52px} + .official-badge{15px;bottom:-1px;right:-1px}
+            Box(Modifier.size(52.dp)) {
+                Avatar(u.face, u.uname, 52.dp)
+                if (u.officialType >= 0) {
+                    // .official-personal{background:#FFB027} / .official-org{background:#7BAFF0}
+                    // border:1.5px solid var(--card-bg)，内部 svg 8px 白
+                    Box(
+                        Modifier.align(Alignment.BottomEnd).size(15.dp)
+                            .clip(CircleShape)
+                            .background(if (u.officialType == 0) Color(0xFFFFB027) else Color(0xFF7BAFF0))
+                            .border(1.5.dp, c.cardBg, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        SvgPath("M9 16.2l-3.5-3.5L4 14l5 5 11-11-1.5-1.4z", Color.White,
+                            Modifier.size(8.dp))
                     }
                 }
-                Text("UID: ${u.mid}", color = c.fgDim, fontSize = 10.sp)
-                if (u.sign.isNotEmpty()) {
-                    Text(u.sign, color = c.fgDim, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(u.uname, color = c.fgBright, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(bottom = 2.dp))
+                Text("UID: ${u.mid}", color = c.fgDim, fontSize = 11.5.sp, fontFamily = MonoFamily,
+                    maxLines = 1, modifier = Modifier.padding(bottom = 2.dp))
+                Text(
+                    u.sign.ifEmpty { "这个UP主很懒，什么都没写" },
+                    color = c.fgDim, fontSize = 12.sp, lineHeight = 16.8.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("粉丝 ${fmtCount(u.fans)}", color = c.fgDim, fontSize = 11.sp, maxLines = 1)
+                    Text("投稿 ${u.videoCount} 个", color = c.fgDim, fontSize = 11.sp, maxLines = 1)
                 }
             }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(fmtCount(u.fans) + "粉", color = c.fgDim, fontSize = 10.sp)
-                Text("投稿 ${u.videoCount}", color = c.fgDim, fontSize = 10.sp)
-            }
+            // .uc-arrow{flex:0 0 auto;opacity:.5} 18px，fill var(--fg-dim)
+            SvgPath("M9 6l6 6-6 6", c.fgDim.copy(alpha = 0.5f), Modifier.size(18.dp))
         }
     }
 }
@@ -254,7 +284,7 @@ private fun VideoResultList(vm: AppViewModel) {
     // 原版空态「未找到相关视频」（wv17_app.js:1837），非空态 <p class="lead">找到 N 个视频</p>
     if (vm.videoResults.isEmpty()) {
         EmptyState("未找到相关视频")
-    } else LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    } else LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Style.Lead("找到 ${vm.videoResults.size} 个视频") }
         itemsIndexed(vm.videoResults, key = { i, v -> "${v.bvid}@$i" }) { i, v ->
             StaggeredItem(i) {
@@ -273,23 +303,26 @@ private fun UpperVideoList(vm: AppViewModel, upper: UpperItem) {
     Column(Modifier.fillMaxSize().page()) {
         // 顶部返回头已上移到 .tabs 常驻条（原版 subHeader 写入 #tabs）
         // 选择模式工具条 / 普通提示行（原版 renderUpperVideoList）
+        // 原版 renderUpperVideoList（wv17_app.js:1985-1995）
+        val totalText = if (state.total > 0) "${state.total} 个投稿" else "${state.items.size} 个投稿"
         if (vm.upperSelectMode) {
+            // .compact-row{gap:8px;margin-bottom:10px;flex-wrap:wrap}
             Row(
-                Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                Modifier.fillMaxWidth().padding(bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text("已选 ${vm.upperSelected.size} 个", color = c.fgDim, fontSize = 12.sp)
                 Spacer(Modifier.weight(1f))
-                Style.Button("全选本页", { vm.selectAllUpper(true) }, fontSize = 11.sp)
-                Style.Button("取消", { vm.selectAllUpper(false) }, fontSize = 11.sp)
-                Style.Button("下载选中", { vm.submitUpperDownload() },
-                    kind = Style.Kind.Primary, fontSize = 11.sp)
-                Style.Button("退出", { vm.toggleUpperSelectMode() }, fontSize = 11.sp)
+                Style.Button("全选本页", { vm.selectAllUpper(true) }, fontSize = 11.sp, padV = 5.dp, padH = 10.dp)
+                Style.Button("取消全选", { vm.selectAllUpper(false) }, fontSize = 11.sp, padV = 5.dp, padH = 10.dp)
+                Style.Button("下载选中 (${vm.upperSelected.size})", { vm.submitUpperDownload() },
+                    kind = Style.Kind.Primary, fontSize = 11.sp, padV = 5.dp, padH = 12.dp)
+                Style.Button("退出", { vm.toggleUpperSelectMode() }, fontSize = 11.sp, padV = 5.dp, padH = 10.dp)
             }
+            Style.Lead("$totalText · 点击卡片勾选，可跨页选择")
         } else {
-            Text("${state.total} 个投稿 · 长按视频可批量选择", color = c.fgDim, fontSize = 13.sp,
-                modifier = Modifier.padding(bottom = 6.dp))
+            Style.Lead("$totalText · 长按视频可批量选择")
         }
 
         when {
@@ -297,7 +330,8 @@ private fun UpperVideoList(vm: AppViewModel, upper: UpperItem) {
             state.error != null && state.items.isEmpty() -> ErrorRow(state.error, { vm.loadUpperVideos(1) })
             state.items.isEmpty() -> EmptyState("该UP主暂无投稿视频")
             else -> {
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                // .vc-list{display:flex;flex-direction:column;gap:10px}
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     itemsIndexed(state.items, key = { i, v -> "${v.bvid}@${v.title}@$i" }) { i, v ->
                         StaggeredItem(i) {
                             VideoCard(
@@ -310,15 +344,25 @@ private fun UpperVideoList(vm: AppViewModel, upper: UpperItem) {
                             }
                         }
                     }
+                    // 原版 <div class="fav-pagination">：该类在 CSS 中未定义（无间距、无居中，
+                    // 由 inline 流排布），.page-info 继承 body 的 14px/var(--fg)。
                     item {
-                        Spacer(Modifier.height(8.dp))
-                        PaginationBar(
-                            page = state.page,
-                            totalPages = state.totalPages,
-                            loading = state.loading,
-                            onPrev = { vm.loadUpperVideos(state.page - 1) },
-                            onNext = { vm.loadUpperVideos(state.page + 1) },
-                        )
+                        val totalPages = state.totalPages.coerceAtLeast(1)
+                        if (totalPages > 1) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (state.page > 1) {
+                                    Style.Button("上一页", { vm.loadUpperVideos(state.page - 1) },
+                                        fontSize = 12.sp, enabled = !state.loading)
+                                    Spacer(Modifier.width(4.dp))
+                                }
+                                Text("第 ${state.page} / $totalPages 页", color = c.fg, fontSize = 14.sp)
+                                if (state.page < totalPages) {
+                                    Spacer(Modifier.width(4.dp))
+                                    Style.Button("下一页", { vm.loadUpperVideos(state.page + 1) },
+                                        fontSize = 12.sp, enabled = !state.loading)
+                                }
+                            }
+                        }
                         Spacer(Modifier.height(12.dp))
                     }
                 }
