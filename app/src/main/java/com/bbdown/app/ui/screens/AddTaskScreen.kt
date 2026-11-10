@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -55,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.bbdown.app.core.VideoTrack
 import com.bbdown.app.ui.AppViewModel
 import com.bbdown.app.ui.components.ErrorRow
 import com.bbdown.app.ui.components.LoadingRow
@@ -69,9 +71,10 @@ import com.bbdown.app.ui.theme.AppTheme
 import com.bbdown.app.ui.theme.Dimens
 
 /** 下载模式选项 */
+// 文案与原版 renderEditor_ParseFlow 的 modeOpts 一致（下拉显示完整说明）
 private val DOWNLOAD_MODES = listOf(
-    "all" to "完整下载",
-    "video_only" to "仅视频",
+    "all" to "完整下载(含字幕/封面/弹幕)",
+    "video_only" to "仅视频(有声不含附加)",
     "audio_only" to "仅音频",
     "subtitle_only" to "仅字幕",
     "cover_only" to "仅封面",
@@ -270,92 +273,99 @@ fun AddTaskScreen(vm: AppViewModel) {
                         }
                     }
 
-                    // 下载模式
-                    SectionTitle("内容")
-                    Column {
-                        DOWNLOAD_MODES.chunked(3).forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.padding(bottom = 6.dp)) {
-                                row.forEach { (value, label) ->
-                                    Pill(label, (vm.settings["downloadMode"] ?: "all") == value,
-                                        { vm.saveSetting("downloadMode", value) })
-                                }
+                    // 下载选项（原版 downloadOptsHTML）：内容/视频流/音频流 均为 .compact-field + 下拉
+                    val mode = vm.settings["downloadMode"] ?: "all"
+                    // 原版：showVstream = mode in (all, video_only)；showAudio = mode in (all, video_only, audio_only)
+                    val showVstream = mode == "all" || mode == "video_only"
+                    val showAudio = mode == "all" || mode == "video_only" || mode == "audio_only"
+                    val play = vm.playInfo
+
+                    Column(
+                        Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        CsField("内容") {
+                            CsDropdown(
+                                label = DOWNLOAD_MODES.firstOrNull { it.first == mode }?.second ?: "完整下载",
+                                options = DOWNLOAD_MODES.map { it.second },
+                                selectedIndex = DOWNLOAD_MODES.indexOfFirst { it.first == mode }.coerceAtLeast(0),
+                                onSelect = { vm.saveSetting("downloadMode", DOWNLOAD_MODES[it].first) },
+                            )
+                        }
+                        if (showVstream && play != null && play.videos.isNotEmpty()) {
+                            val vs = play.videos.take(8)
+                            CsField("视频流") {
+                                CsDropdown(
+                                    label = vs.getOrNull(vm.selectedVideoIndex)?.let(::streamShortLabel) ?: "",
+                                    options = vs.map(::streamShortLabel),
+                                    selectedIndex = vm.selectedVideoIndex.coerceIn(0, vs.lastIndex),
+                                    onSelect = { vm.selectVideoIndex(it) },
+                                    subLines = vs.map { v ->
+                                        listOfNotNull(
+                                            v.codecs, v.res,
+                                            v.bandwidth.takeIf { it > 0 }?.let { "${it}kbps" },
+                                        ).joinToString(" · ")
+                                    },
+                                )
+                            }
+                        }
+                        if (showAudio && play != null && play.audios.isNotEmpty()) {
+                            val auds = play.audios.take(6)
+                            CsField("音频流") {
+                                CsDropdown(
+                                    label = auds.getOrNull(vm.selectedAudioIndex)
+                                        ?.let { streamShortAudioLabel(it.codecs, it.bandwidth) } ?: "",
+                                    options = auds.map { streamShortAudioLabel(it.codecs, it.bandwidth) },
+                                    selectedIndex = vm.selectedAudioIndex.coerceIn(0, auds.lastIndex),
+                                    onSelect = { vm.selectAudioIndex(it) },
+                                )
                             }
                         }
                     }
 
-                    // 编码
-                    SectionTitle("视频编码")
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        CODECS.forEach { (value, label) ->
-                            Pill(label, (vm.settings["preferCodec"] ?: "avc") == value,
-                                { vm.saveSetting("preferCodec", value) })
-                        }
-                    }
-
-                    // 流选择（已解析到具体流时）
-                    vm.playInfo?.let { play ->
-                        // 视频/音频流：单选项，按索引判定（VideoTrack.id 是画质 ID，同画质多条编码会重复）
-                        if (play.videos.isNotEmpty()) {
-                            SectionTitle("视频流 (${play.videos.size})")
-                            StreamList(
-                                items = play.videos.take(8).map { v ->
-                                    listOfNotNull(
-                                        v.dfn, v.res, v.codecs,
-                                        v.bandwidth.takeIf { it > 0 }?.let { "${it}kbps" },
-                                    ).joinToString(" · ")
-                                },
-                                selectedIndex = vm.selectedVideoIndex,
-                                onSelect = { vm.selectVideoIndex(it) },
+                    // 高级选项（原版：仅 all/video_only/audio_only/subtitle_only 显示，并按模式过滤复选框）
+                    val advMode = mode
+                    val showAdv = advMode == "all" || advMode == "video_only" ||
+                        advMode == "audio_only" || advMode == "subtitle_only"
+                    if (showAdv) {
+                        Spacer(Modifier.height(12.dp))
+                        PressableBox(onClick = { advanced = !advanced }, modifier = Modifier.padding(vertical = 4.dp)) {
+                            Text(
+                                (if (advanced) "▾ " else "▸ ") + "高级选项",
+                                color = c.fgTitle, fontSize = 12.sp, fontWeight = FontWeight.Medium,
                             )
                         }
-                        if (play.audios.isNotEmpty()) {
-                            SectionTitle("音频流 (${play.audios.size})")
-                            StreamList(
-                                items = play.audios.take(6).map { a ->
-                                    listOfNotNull(a.codecs, a.bandwidth.takeIf { it > 0 }?.let { "${it}kbps" })
-                                        .joinToString(" · ")
-                                },
-                                selectedIndex = vm.selectedAudioIndex,
-                                onSelect = { vm.selectAudioIndex(it) },
-                            )
-                        }
-                    }
-
-                    // 高级选项
-                    Spacer(Modifier.height(12.dp))
-                    PressableBox(onClick = { advanced = !advanced }, modifier = Modifier.padding(vertical = 4.dp)) {
-                        Text(
-                            (if (advanced) "▾ " else "▸ ") + "高级选项",
-                            color = c.fgTitle, fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                        )
-                    }
-                    AnimatedVisibility(
-                        visible = advanced,
-                        enter = expandVertically(tween(220)) + fadeIn(tween(160)),
-                        exit = shrinkVertically(tween(180)) + fadeOut(tween(140)),
-                    ) {
-                        // 与设置页「高级默认值」一致的卡片列表：
-                        // .opt-list.compact{card-bg;border;radius 10;overflow hidden} + 分隔线 opt-item
-                        Column(Modifier.padding(top = 8.dp)) {
-                            OptionCard {
-                                listOf(
-                                    "skipSubtitle" to "跳过字幕",
-                                    "skipCover" to "跳过封面",
-                                    "skipAi" to "跳过AI字幕",
-                                    "skipMux" to "跳过混流",
-                                    "downloadDanmaku" to "附带弹幕",
-                                    "forceHttp" to "强制HTTP",
-                                ).forEachIndexed { i, (key, label) ->
-                                    OptionRow(
-                                        label = label,
-                                        checked = vm.settings[key] == "true",
-                                        last = i == 5,
-                                        onToggle = {
-                                            val on = vm.settings[key] == "true"
-                                            vm.saveSetting(key, if (on) "false" else "true")
-                                        },
-                                    )
+                        AnimatedVisibility(
+                            visible = advanced,
+                            enter = expandVertically(tween(220)) + fadeIn(tween(160)),
+                            exit = shrinkVertically(tween(180)) + fadeOut(tween(140)),
+                        ) {
+                            // 条件与原版一致（wv17_app.js L1418-1430）
+                            val advItems = buildList {
+                                if (advMode == "all") {
+                                    add("skipSubtitle" to "跳过字幕")
+                                    add("skipCover" to "跳过封面")
+                                    add("skipMux" to "跳过混流")
+                                    add("downloadDanmaku" to "附带弹幕")
+                                }
+                                if (advMode == "all" || advMode == "subtitle_only") add("skipAi" to "跳过AI字幕")
+                                if (advMode == "all" || advMode == "video_only") add("videoAscending" to "视频升序(最小体积)")
+                                if (advMode == "all" || advMode == "audio_only") add("audioAscending" to "音频升序(最小体积)")
+                                add("forceHttp" to "强制HTTP")
+                            }
+                            Column(Modifier.padding(top = 8.dp)) {
+                                OptionCard {
+                                    advItems.forEachIndexed { i, (key, label) ->
+                                        OptionRow(
+                                            label = label,
+                                            checked = vm.settings[key] == "true",
+                                            last = i == advItems.lastIndex,
+                                            onToggle = {
+                                                val on = vm.settings[key] == "true"
+                                                vm.saveSetting(key, if (on) "false" else "true")
+                                            },
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -454,42 +464,117 @@ fun AddTaskScreen(vm: AppViewModel) {
     }
 }
 
+/** `.compact-field{display:flex;flex-direction:column;gap:5px}` + `>label{font-size:10.5px;color:fg-title;font-weight:600;letter-spacing:.3px;text-transform:uppercase;opacity:.7}` */
+@Composable
+private fun CsField(label: String, content: @Composable () -> Unit) {
+    val c = AppTheme.colors
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(
+            label.uppercase(), color = c.fgTitle.copy(alpha = 0.7f), fontSize = 10.5.sp,
+            fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp,
+        )
+        content()
+    }
+}
+
+/** 视频流简短标签（原版 csStreamShortLabel：dfn + codecs + fps） */
+private fun streamShortLabel(v: VideoTrack): String =
+    listOfNotNull(v.dfn, v.codecs, v.fps.takeIf { it.isNotBlank() }?.let { "${it}fps" })
+        .filter { it.isNotBlank() }.joinToString(" ")
+
+private fun streamShortAudioLabel(codecs: String, bandwidth: Long): String =
+    listOfNotNull(codecs, bandwidth.takeIf { it > 0 }?.let { "${it}kbps" })
+        .filter { it.isNotBlank() }.joinToString(" · ")
+
 /**
- * 流列表（单选）：与设置页「高级默认值」一致的卡片列表样式
- * （.opt-list.compact：card-bg 圆角容器 + 分隔线 + 选中项 accent）
+ * 原版自定义下拉（.cs-btn + .cs-panel）：
+ *   .cs-btn{pill-bg;border:1px solid pill-border;radius 12;padding:9px 14px;font-size:12.5px}
+ *   .cs-panel{absolute;top:100%+6px;dropdown-bg;border:1px solid card-border;radius 14;padding:5px;
+ *             max-height:260px;box-shadow:0 8px 32px rgba(251,114,153,.15)}  z-index:30
+ *   .cs-option{padding:11px 14px;radius 10;margin:2px 0} .sel{color:accent;bg rgba(251,114,153,.08)}
+ *   流选项双行：.cos-main(13px dfn+fps) / .cos-sub(11px codecs·res·bandwidth)
+ *
+ * 面板用 Popup 实现（原版是 absolute 浮层不占布局流）；用 Column 会撑高内容并被状态栏/键盘遮挡。
  */
 @Composable
-private fun StreamList(items: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit) {
+private fun CsDropdown(
+    label: String,
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    subLines: List<String>? = null,
+) {
     val c = AppTheme.colors
-    Column(
-        Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(c.cardBg)
-            .border(1.dp, c.cardBorder, RoundedCornerShape(10.dp)),
-    ) {
-        items.forEachIndexed { i, label ->
-            val sel = i == selectedIndex
-            Row(
-                Modifier.fillMaxWidth()
-                    .clickable { onSelect(i) }
-                    .background(if (sel) c.bgActive else Color.Transparent)
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(c.pillBg)
+                .border(1.dp, if (open) c.accent else c.pillBorder, RoundedCornerShape(12.dp))
+                .clickable { open = !open }
+                .padding(horizontal = 14.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                label, color = c.fgBright, fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            )
+            Text("▼", color = if (open) c.accent else c.fgDim, fontSize = 8.sp)
+        }
+        if (open) {
+            androidx.compose.ui.window.Popup(
+                onDismissRequest = { open = false },
+                properties = androidx.compose.ui.window.PopupProperties(focusable = true),
             ) {
-                Box(
-                    Modifier.size(14.dp).clip(CircleShape)
-                        .background(if (sel) c.accent else Color.Transparent)
-                        .border(1.5.dp, if (sel) c.accent else c.borderLight, CircleShape),
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    label, color = if (sel) c.accent else c.fg, fontSize = 11.5.sp,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            if (i != items.lastIndex) {
-                Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+                Column(
+                    Modifier
+                        .width(340.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(c.dropdownBg)
+                        .border(1.dp, c.cardBorder, RoundedCornerShape(14.dp))
+                        .padding(5.dp)
+                        .heightIn(max = 260.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    options.forEachIndexed { i, opt ->
+                        val sel = i == selectedIndex
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .padding(vertical = 2.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (sel) c.accent.copy(alpha = 0.08f) else Color.Transparent)
+                                .clickable { onSelect(i); open = false }
+                                .padding(horizontal = 12.dp, vertical = if (subLines != null) 8.dp else 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (subLines != null) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        opt, color = if (sel) c.accent else c.fgBright,
+                                        fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (subLines[i].isNotEmpty()) {
+                                        Text(
+                                            subLines[i],
+                                            color = if (sel) c.accent.copy(alpha = 0.75f) else c.fgDim,
+                                            fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    opt, color = if (sel) c.accent else c.fg, fontSize = 12.5.sp,
+                                    fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            if (sel) Text("✓", color = c.accent, fontSize = 13.sp)
+                        }
+                    }
+                }
             }
         }
     }
@@ -527,10 +612,7 @@ private fun OptionRow(label: String, checked: Boolean, last: Boolean, onToggle: 
                     .border(2.dp, if (checked) c.accent else c.borderLight, RoundedCornerShape(3.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                if (checked) {
-                    // 白色对勾
-                    SvgCheck(Modifier.size(10.dp), Color.White)
-                }
+                if (checked) SvgCheck(Modifier.size(10.dp), Color.White)
             }
             Spacer(Modifier.width(10.dp))
             Text(label, color = c.fg, fontSize = 13.sp)
@@ -542,13 +624,19 @@ private fun OptionRow(label: String, checked: Boolean, last: Boolean, onToggle: 
 /** 白色对勾（原版 .checkbox:checked::after 的勾角） */
 @Composable
 private fun SvgCheck(modifier: Modifier = Modifier, color: Color) {
-    Canvas(modifier) {
-        val path = Path().apply {
+    androidx.compose.foundation.Canvas(modifier) {
+        val path = androidx.compose.ui.graphics.Path().apply {
             moveTo(size.width * 0.12f, size.height * 0.52f)
             lineTo(size.width * 0.40f, size.height * 0.80f)
             lineTo(size.width * 0.88f, size.height * 0.22f)
         }
-        drawPath(path, color, style = Stroke(width = size.minDimension * 0.22f,
-            cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(
+            path, color,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                width = size.minDimension * 0.22f,
+                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                join = androidx.compose.ui.graphics.StrokeJoin.Round,
+            ),
+        )
     }
 }
