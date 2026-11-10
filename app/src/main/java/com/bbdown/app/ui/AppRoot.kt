@@ -699,9 +699,9 @@ private fun StatusBar(vm: AppViewModel) {
     Row(
         Modifier
             .fillMaxWidth()
+            // 原版 #statusbar{flex:0 0 24px;height:24px}，无手势区额外内边距
             .height(Spec.Layout.statusbarHeight)
             .background(c.bgStatusbar)
-            .navigationBarsPadding()
             // CSS #statusbar{ padding:0 10px; gap:14px; font-size:11.5px }
             //            .sb-right{ margin-left:auto; opacity:.85 }
             .padding(horizontal = Spec.Layout.statusbarPadH),

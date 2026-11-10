@@ -113,7 +113,11 @@ private fun AccountMainContent(vm: AppViewModel) {
         if (inFav) {
             vm.currentFavFolder?.let { FavVideoList(vm, it) }
         } else {
-            LazyColumn(Modifier.fillMaxSize().page()) {
+            // 底部预留状态栏高度 + 16dp，避免最后一项被状态栏遮挡
+            LazyColumn(
+                Modifier.fillMaxSize().page(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 40.dp),
+            ) {
                 item {
                     Style.H1("账号管理")
                     Spacer(Modifier.height(12.dp))
@@ -308,14 +312,17 @@ private fun FollowItem(u: UpperItem, onClick: () -> Unit) {
             .padding(horizontal = Spec.UpperItem.padH, vertical = Spec.UpperItem.padV),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Avatar(u.face, u.uname, 32.dp)
+            // .upper-avatar-wrap{width:40px;height:40px}
+            Avatar(u.face, u.uname, 40.dp)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    // .upper-name{font-size:12.5px;font-weight:500;color:fg-bright}
+                    //   .vip-name{color:#FB7299 !important}
                     Text(
                         u.uname,
-                        color = if (isVip) Color(0xFFFB7299) else c.fg,
-                        fontSize = 13.sp,
+                        color = if (isVip) Color(0xFFFB7299) else c.fgBright,
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
@@ -337,9 +344,9 @@ private fun FollowItem(u: UpperItem, onClick: () -> Unit) {
                     }
                 }
             }
-            // 右侧 › 箭头（opacity .4）
-            Text("›", color = c.fgDim.copy(alpha = 0.4f), fontSize = 16.sp,
-                modifier = Modifier.padding(start = 4.dp))
+            // .upper-arrow{opacity:.4;color:fg-dim} SVG: M9 5l7 7-7 7
+            com.bbdown.app.ui.SvgPath("M9 5l7 7-7 7", c.fgDim.copy(alpha = 0.4f),
+                Modifier.size(16.dp).padding(start = 0.dp))
         }
     }
 }
