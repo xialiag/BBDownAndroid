@@ -394,32 +394,55 @@ private fun TaskManageRow(vm: AppViewModel) {
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ManageIconButton({ vm.pauseSelectedTasks() }, canPause, c.fgDim) { PauseGlyph(Modifier.size(16.dp), it) }
-            ManageIconButton({ vm.resumeOrRetrySelectedTasks() }, canResume, c.accent) { PlayGlyph(Modifier.size(16.dp), it) }
-            ManageIconButton({ vm.toggleSelectAllTasks() }, true, c.fgDim) { SelectAllGlyph(Modifier.size(16.dp), it) }
-            ManageIconButton({ vm.deleteSelectedTasks() }, canDelete, c.error) { TrashGlyph(Modifier.size(16.dp), it) }
+            ManageIconButton({ vm.pauseSelectedTasks() }, canPause) { PauseGlyph(Modifier.size(16.dp), it) }
+            ManageIconButton({ vm.resumeOrRetrySelectedTasks() }, canResume, ManageBtnStyle.Primary) {
+                PlayGlyph(Modifier.size(16.dp), it)
+            }
+            ManageIconButton({ vm.toggleSelectAllTasks() }, true) { SelectAllGlyph(Modifier.size(16.dp), it) }
+            ManageIconButton({ vm.deleteSelectedTasks() }, canDelete, ManageBtnStyle.Danger) {
+                TrashGlyph(Modifier.size(16.dp), it)
+            }
         }
     }
 }
 
-/** `.sn-btn-icon{width:26px;height:26px;border-radius:6px;border:1px solid var(--border-light)}` */
+/** `.sn-btn-icon` 的三种外观（wv17_app.css:146-155）：
+ *   常规  {32x32;radius 8;border 1px borderLight;color fg-dim}
+ *   primary{color:#fff;background:accent-btn;border-color:accent-btn}
+ *   danger {color:error;border-color:error}
+ *   .disabled{opacity:.35;pointer-events:none}
+ */
+private enum class ManageBtnStyle { Normal, Primary, Danger }
+
 @Composable
 private fun ManageIconButton(
     onClick: () -> Unit,
     enabled: Boolean,
-    tint: Color,
+    style: ManageBtnStyle = ManageBtnStyle.Normal,
     glyph: @Composable (Color) -> Unit,
 ) {
     val c = AppTheme.colors
+    val fg = when (style) {
+        ManageBtnStyle.Primary -> Color.White
+        ManageBtnStyle.Danger -> c.error
+        ManageBtnStyle.Normal -> c.fgDim
+    }
+    val bg = if (style == ManageBtnStyle.Primary) c.accentBtn else Color.Transparent
+    val bd = when (style) {
+        ManageBtnStyle.Primary -> c.accentBtn
+        ManageBtnStyle.Danger -> c.error
+        ManageBtnStyle.Normal -> c.borderLight
+    }
     Box(
         Modifier
-            .size(26.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .border(1.dp, c.borderLight, RoundedCornerShape(6.dp))
+            .size(32.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(bg)
+            .border(1.dp, bd, RoundedCornerShape(8.dp))
             .then(if (enabled) Modifier.clickable { onClick() } else Modifier)
-            .alpha(if (enabled) 1f else 0.4f),
+            .alpha(if (enabled) 1f else 0.35f),
         contentAlignment = Alignment.Center,
-    ) { glyph(tint) }
+    ) { glyph(fg) }
 }
 
 /** 原版 `<path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20z"/>` */
