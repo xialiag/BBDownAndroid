@@ -133,6 +133,9 @@ object Style {
         onSelect: (Int) -> Unit,
         modifier: Modifier = Modifier,
         itemPadV: Dp = 6.dp,   // CSS .pill-group button{padding:6px 14px}
+        itemPadH: Dp = 14.dp,
+        itemRadius: Dp = 7.dp,
+        gap: Dp = 3.dp,        // CSS .pill-group{gap:3px}
         fontSize: TextUnit = 12.sp,
     ) {
         val c = AppTheme.colors
@@ -143,7 +146,7 @@ object Style {
                 .background(c.pillBg)
                 .border(1.dp, c.pillBorder, RoundedCornerShape(10.dp))
                 .padding(3.dp),
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(gap),
         ) {
             options.forEachIndexed { i, label ->
                 val active = i == selected
@@ -157,10 +160,10 @@ object Style {
                     Modifier
                         .weight(1f)
                         .scale(scale)
-                        .clip(RoundedCornerShape(7.dp))
+                        .clip(RoundedCornerShape(itemRadius))
                         .background(bg)
                         .clickable(interactionSource = interaction, indication = null) { onSelect(i) }
-                        .padding(horizontal = 14.dp, vertical = itemPadV),
+                        .padding(horizontal = itemPadH, vertical = itemPadV),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(label, color = fg, fontSize = fontSize,

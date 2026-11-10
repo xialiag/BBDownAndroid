@@ -143,11 +143,18 @@ private fun androidx.compose.foundation.layout.ColumnScope.SearchForm(
     val c = AppTheme.colors
     Style.Lead("搜索B站UP主或视频，支持直接下载")
 
-    // .search-type-tabs：整体容器 + 内部按钮（选中项 accent 底白字）
+    // .search-type-tabs{display:flex;gap:4px;padding:3px;border-radius:10px;margin-bottom:14px}
+    // button{flex:1;padding:7px 12px;border-radius:8px;font-size:12px}
+    // 注意与 .pill-group（gap:3px / button 6px 14px / radius 7px）不同，不能沿用默认值。
     Style.SegmentedTabs(
         options = listOf("UP主", "视频"),
         selected = vm.searchMode,
         onSelect = { vm.changeSearchMode(it) },
+        itemPadV = 7.dp,
+        itemPadH = 12.dp,
+        itemRadius = 8.dp,
+        gap = 4.dp,
+        modifier = Modifier.padding(bottom = 14.dp),
     )
 
     // 输入行：input + 「搜索」按钮等高
@@ -170,9 +177,8 @@ private fun androidx.compose.foundation.layout.ColumnScope.SearchForm(
         if (vm.searchMode == 0) "搜索UP主，查看投稿视频列表，支持直接下载"
         else "搜索视频，点击直接下载或查看详情",
         color = c.fgDim, fontSize = 11.sp,
-        modifier = Modifier.padding(top = 6.dp),
+        modifier = Modifier.padding(top = 6.dp, bottom = 22.dp),   // .parse-box{margin-bottom:14px} + .form-section{margin-bottom:8px}
     )
-    Spacer(Modifier.height(10.dp))
 
     AnimatedVisibility(visible = vm.searchLoading, enter = fadeIn(tween(150)), exit = fadeOut(tween(120))) {
         LoadingRow("搜索中…")
