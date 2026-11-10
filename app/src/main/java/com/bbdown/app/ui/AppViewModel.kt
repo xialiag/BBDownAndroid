@@ -239,7 +239,8 @@ class AppViewModel : ViewModel() {
     var followings: PagedState<UpperItem> by mutableStateOf(PagedState())
         private set
     private var followReqSeq = 0
-    var followTags by mutableStateOf<List<Pair<Int, String>>>(emptyList())
+    /** (tagid, name, count) —— count 用于 .follow-tag-count 徽章 */
+    var followTags by mutableStateOf<List<Triple<Int, String, Int>>>(emptyList())
     var currentFollowTag by mutableStateOf(0)
     var followOrder by mutableStateOf("attention")
 

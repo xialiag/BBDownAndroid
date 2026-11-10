@@ -79,7 +79,7 @@ fun AccountScreen(vm: AppViewModel) {
 }
 
 /** 已登录主视图（原 renderAccount 的 main 分支） */
-@OptIn(ExperimentalAnimationApi::class)
+@OptIn(ExperimentalAnimationApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun AccountMainContent(vm: AppViewModel) {
     val c = AppTheme.colors
@@ -209,15 +209,18 @@ private fun AccountMainContent(vm: AppViewModel) {
                 // .follow-tag-bar{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
                 if (vm.followTags.isNotEmpty()) {
                     item {
-                        // .follow-tag-bar{display:flex;flex-wrap:wrap;gap:6px}：按宽度自动换行
-                        val tagItems = listOf(0 to "全部") + vm.followTags
-                        Column(Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            tagItems.chunked(4).forEach { rowTags ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    rowTags.forEach { (id, name) ->
-                                        FollowTag(name, vm.currentFollowTag == id) { vm.changeFollowTag(id) }
-                                    }
+                        // .follow-tag-bar{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+                        // 原版按内容宽度自然换行；固定 chunked(4) 会让「全部」独占 1/4 行、行数虚增
+                        val tagItems = listOf(Triple(0, "全部", 0)) + vm.followTags
+                        // FlowRow(1.4.3) 无 spacing 参数：横向用 spacedBy(6dp)，
+                        // 纵向间距由每个 FollowTag 的 padding(bottom=6dp) 提供
+                        androidx.compose.foundation.layout.FlowRow(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            tagItems.forEach { (id, name, count) ->
+                                FollowTag(name, vm.currentFollowTag == id, count) {
+                                    vm.changeFollowTag(id)
                                 }
                             }
                         }
@@ -386,7 +389,7 @@ private fun FavFolderCard(f: FavFolderItem, onClick: () -> Unit) {
 
 /** 关注分组标签。CSS `.follow-tag-item{ padding:4px 10px; border-radius:14px; border:1px solid card-border }` */
 @Composable
-private fun FollowTag(label: String, active: Boolean, onClick: () -> Unit) {
+private fun FollowTag(label: String, active: Boolean, count: Int = 0, onClick: () -> Unit) {
     val c = AppTheme.colors
     Box(
         Modifier
@@ -394,9 +397,22 @@ private fun FollowTag(label: String, active: Boolean, onClick: () -> Unit) {
             .background(if (active) c.accent else c.cardBg)
             .border(1.dp, if (active) c.accent else c.cardBorder, RoundedCornerShape(14.dp))
             .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .padding(bottom = 6.dp),  // FlowRow 1.4.3 无 cross spacing，靠行内下边距
     ) {
-        Text(label, color = if (active) Color.White else c.fgDim, fontSize = 12.sp)
+        // 文字与计数必须在同一 Row 内横向排列；原用 Box 会让两个 Text 层叠于左上角
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = if (active) Color.White else c.fgDim, fontSize = 12.sp)
+            // .follow-tag-count{font-size:10px;opacity:.7;margin-left:4px}
+            if (count > 0) {
+                Text(
+                    "$count",
+                    color = (if (active) Color.White else c.fgDim).copy(alpha = 0.7f),
+                    fontSize = 10.sp,
+                    modifier = Modifier.padding(start = 4.dp),
+                )
+            }
+        }
     }
 }
 

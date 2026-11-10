@@ -228,9 +228,10 @@ internal fun bridgeGetFollowings(mid: String, page: Int, order: String, tagId: I
     } to total
 }
 
-internal fun bridgeGetFollowTags(): List<Pair<Int, String>> = runCatching {
+internal fun bridgeGetFollowTags(): List<Triple<Int, String, Int>> = runCatching {
     val tags = BilibiliApi.getFollowTags()
-    tags.map { it.tagid to it.name }
+    // 原版 .follow-tag-count 需要分组计数
+    tags.map { Triple(it.tagid, it.name, it.count) }
 }.getOrDefault(emptyList())
 
 internal fun bridgeGetFavFolders(mid: String): List<FavFolderItem> =
