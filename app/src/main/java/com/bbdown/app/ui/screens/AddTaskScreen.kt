@@ -368,16 +368,32 @@ private fun AddTaskForm(vm: AppViewModel) {
                                 )
                             }
                         }
-                        if (showAudio && play != null && play.audios.isNotEmpty()) {
-                            val auds = play.audios.take(6)
-                            CsField("音频流") {
-                                CsDropdown(
-                                    label = auds.getOrNull(vm.selectedAudioIndex)
-                                        ?.let { streamShortAudioLabel(it.codecs, it.bandwidth) } ?: "",
-                                    options = auds.map { streamShortAudioLabel(it.codecs, it.bandwidth) },
-                                    selectedIndex = vm.selectedAudioIndex.coerceIn(0, auds.lastIndex),
-                                    onSelect = { vm.selectAudioIndex(it) },
-                                )
+                        if (showAudio) {
+                            val auds = play?.audios?.take(6) ?: emptyList()
+                            if (auds.isNotEmpty()) {
+                                CsField("音频流") {
+                                    CsDropdown(
+                                        label = auds.getOrNull(vm.selectedAudioIndex)
+                                            ?.let { streamShortAudioLabel(it.codecs, it.bandwidth) } ?: "",
+                                        options = auds.map { streamShortAudioLabel(it.codecs, it.bandwidth) },
+                                        selectedIndex = vm.selectedAudioIndex.coerceIn(0, auds.lastIndex),
+                                        onSelect = { vm.selectAudioIndex(it) },
+                                    )
+                                }
+                            } else {
+                                // 无 audioOpts 时真值用 .pill-group：自动 / M4A / FLAC / E-AC-3
+                                // （wv17_app.js:1404-1411）
+                                val codes = listOf("auto", "m4a", "flac", "e-ac-3")
+                                val labels = listOf("自动", "M4A", "FLAC", "E-AC-3")
+                                val cur = vm.settings["preferAudio"] ?: "m4a"
+                                CsField("音频流") {
+                                    Style.SegmentedTabs(
+                                        options = labels,
+                                        selected = codes.indexOf(cur).coerceAtLeast(0),
+                                        onSelect = { vm.saveSetting("preferAudio", codes[it]) },
+                                        fillWidth = false,
+                                    )
+                                }
                             }
                         }
                     }
