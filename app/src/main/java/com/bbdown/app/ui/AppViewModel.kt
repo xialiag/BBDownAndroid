@@ -260,6 +260,13 @@ class AppViewModel : ViewModel() {
     var debugLogCount by mutableStateOf(0)
     /** 设置页是否进入「调试日志」子页（原版 showDebugLogs 是独立页，非行内展开） */
     var debugLogView by mutableStateOf(false)
+    /** 缓存管理子页（原版 showCacheManage 整页替换 + subHeader 写 #tabs） */
+    var cacheView by mutableStateOf(false)
+    /** 崩溃日志子页（原版 showCrashLogs） */
+    var crashLogView by mutableStateOf(false)
+    /** 展开后已读取的崩溃日志全文，key = 文件名 */
+    var crashLogContent by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
     var crashLogCount by mutableStateOf(0)
 
     private var pollJob: Job? = null
@@ -1197,6 +1204,13 @@ class AppViewModel : ViewModel() {
     fun deleteCrashLog(name: String) = viewModelScope.launch {
         withContext(Dispatchers.IO) { runCatching { bridgeDeleteCrashLog(name) } }
         loadCrashLogs()
+    }
+
+    /** 展开某条崩溃日志（原版 .cli-header onclick 切换 expanded，内容随首屏已带） */
+    fun expandCrashLog(name: String) = viewModelScope.launch {
+        if (crashLogContent.containsKey(name)) return@launch
+        val text = withContext(Dispatchers.IO) { bridgeReadCrashLog(name) }
+        crashLogContent = crashLogContent + (name to text)
     }
 
     fun loadCrashLogs() = viewModelScope.launch {

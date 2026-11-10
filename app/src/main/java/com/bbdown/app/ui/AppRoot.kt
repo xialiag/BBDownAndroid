@@ -240,8 +240,13 @@ private fun TabsBar(vm: AppViewModel) {
                     SubNavRow("新建下载任务", { vm.resetAddTask() })
                 }
             } else if (vm.currentView == View.Settings) {
-                // 原版 showDebugLogs 是独立子页，subHeader 写入 #tabs
-                if (vm.debugLogView) SubNavRow("调试日志", { vm.debugLogView = false })
+                // 原版 showDebugLogs / showCacheManage / showCrashLogs 都是独立子页，
+                // subHeader 写入 #tabs（wv17_app.js:3717 / 3963 / 1306 附近）
+                when {
+                    vm.debugLogView -> SubNavRow("调试日志", { vm.debugLogView = false })
+                    vm.cacheView -> SubNavRow("缓存管理", { vm.cacheView = false })
+                    vm.crashLogView -> SubNavRow("崩溃日志", { vm.crashLogView = false })
+                }
             } else if (vm.currentView == View.Search) {
                 val up = vm.currentUpper
                 if (up != null) SubNavRow(up.uname + "的投稿", { vm.backFromUpper() })

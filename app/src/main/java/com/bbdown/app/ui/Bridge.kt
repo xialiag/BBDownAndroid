@@ -265,6 +265,12 @@ internal fun bridgeGetCrashLogs(): List<Triple<String, Long, Long>> = runCatchin
         ?: emptyList()
 }.getOrDefault(emptyList())
 
+/** 读取单个崩溃日志全文（原版 getCrashLogs 返回带 content，用于 .cli-content 展开） */
+internal fun bridgeReadCrashLog(name: String): String = runCatching {
+    val dir = java.io.File(BBDownApp.instance.getExternalFilesDir(null), "logs")
+    java.io.File(dir, name).takeIf { it.exists() }?.readText() ?: ""
+}.getOrDefault("")
+
 internal fun bridgeClearCrashLogs() {
     runCatching {
         val dir = java.io.File(BBDownApp.instance.getExternalFilesDir(null), "logs")
@@ -377,20 +383,30 @@ internal fun bridgeSetApiType(type: String) {
 /** 缓存大小（对应原 getCacheSizes） */
 internal fun bridgeGetCacheSizes(): Map<String, Long> = runCatching {
     val ctx = BBDownApp.instance
-    // 原版 getCacheSizes 返回 { total, tempFiles, crashLogs, debugLogs, webCache }
+    // 原版 getCacheSizes 返回 { total, tempFiles, tempCount, crashLogs, crashLogCount,
+    //                           debugLogs, debugLogCount, webCache }
     val logDir = java.io.File(ctx.getExternalFilesDir(null), "logs")
-    val debugLogs = java.io.File(logDir, "debug.log").takeIf { it.exists() }?.length() ?: 0L
-    val crashLogs = (logDir.listFiles() ?: emptyArray())
-        .filter { it.name.startsWith("crash") }.sumOf { it.length() }
-    val tempFiles = ctx.cacheDir?.walkTopDown()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
+    val logFiles = logDir.listFiles() ?: emptyArray()
+    // Logger 实际落盘为 debug_yyyy-MM-dd.log（按天轮转），兼容旧版 bbdown_log_*.txt
+    val debugFileList = logFiles.filter {
+        it.name.startsWith("debug") || it.name.startsWith("bbdown_log")
+    }
+    val crashFileList = logFiles.filter { it.name.startsWith("crash") }
+    val debugLogs = debugFileList.sumOf { it.length() }
+    val crashLogs = crashFileList.sumOf { it.length() }
+    val tempFileList = ctx.cacheDir?.walkTopDown()?.filter { it.isFile }?.toList() ?: emptyList()
+    val tempFiles = tempFileList.sumOf { it.length() }
     val webCache = java.io.File(ctx.filesDir, "app_webview").walkTopDown()
         .filter { it.isFile }.sumOf { it.length() }
     mapOf(
         "cache" to (tempFiles + debugLogs + crashLogs + webCache),
         "logs" to (debugLogs + crashLogs),
         "tempFiles" to tempFiles,
+        "tempCount" to tempFileList.size.toLong(),
         "crashLogs" to crashLogs,
+        "crashLogCount" to crashFileList.size.toLong(),
         "debugLogs" to debugLogs,
+        "debugLogCount" to debugFileList.size.toLong(),
         "webCache" to webCache,
     )
 }.getOrDefault(emptyMap())

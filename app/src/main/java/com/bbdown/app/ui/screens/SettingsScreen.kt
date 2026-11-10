@@ -72,14 +72,12 @@ private val MODE_LABELS = listOf(
  * 动效：展开的调试面板用 expandVertically；开关项用 Pill 颜色插值。
  */
 @Composable
-fun SettingsScreen(
+fun SettingsMain(
     vm: AppViewModel,
     onRequestAllFilesAccess: () -> Unit = {},
     onRequestBatteryExempt: () -> Unit = {},
 ) {
     val c = AppTheme.colors
-    var showCrash by remember { mutableStateOf(false) }
-    var showCache by remember { mutableStateOf(false) }
     // 原版 state._showSetAdv 默认 falsy → 高级默认值默认折叠（▶）
     var showAdv by remember { mutableStateOf(false) }
     // 原版 input value="${s.output_dir||''}" —— 预填实际路径
@@ -92,11 +90,6 @@ fun SettingsScreen(
         vm.loadDebugServerUrl()
     }
 
-    // 原版 showDebugLogs 是独立子页（tabs 条显示「调试日志」返回头）
-    if (vm.debugLogView) {
-        DebugLogPage(vm)
-        return
-    }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -339,11 +332,14 @@ fun SettingsScreen(
             }
         }
 
-        // 原版 .switch-row：退出时清理已完成任务（clearOnExit）
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // 原版 .switch-row{padding:11px 0;margin-top:8px}
+        //        .sw-label{font-size:13px} .sw-desc{font-size:11px;margin-top:1px}
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth().padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("退出时清理已完成任务", color = c.fg, fontSize = 12.5.sp)
-                Text("应用退出时自动移除已完成的任务记录", color = c.fgDim, fontSize = 10.sp)
+                Text("退出时清理已完成任务", color = c.fg, fontSize = 13.sp)
+                Text("应用退出时自动移除已完成的任务记录", color = c.fgDim, fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 1.dp))
             }
             Style.Switch(
                 checked = vm.settings["clearOnExit"] == "true",
@@ -354,8 +350,7 @@ fun SettingsScreen(
         // ---------- 缓存管理（原版 <h2>缓存管理</h2>）----------
         Style.H2("缓存管理")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Style.Button("缓存管理", { vm.loadCacheSizes(); showCache = true }, fontSize = 12.sp)
-            if (showCache) Style.Button("清理缓存", { vm.clearCache("cache") }, kind = Style.Kind.Danger, fontSize = 12.sp)
+            Style.Button("缓存管理", { vm.cacheView = true; vm.loadCacheSizes() })
         }
         // 原版 cache-size-line 常驻（font-size:11px;margin-top:6px）
         Text(
@@ -369,17 +364,17 @@ fun SettingsScreen(
             modifier = Modifier.padding(top = 6.dp),
         )
 
-        // ---------- 调试 ----------
-        SectionTitle("调试")
-        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        // ---------- 调试（原版 <h2>调试</h2> → .view h2 规格）----------
+        Style.H2("调试")
+        Row(Modifier.fillMaxWidth().padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("调试服务器", color = c.fg, fontSize = 12.5.sp)
+                Text("调试服务器", color = c.fg, fontSize = 13.sp)
                 // 原版 debug-server-desc：开启时显示真实局域网 IP
                 Text(
                     if (vm.debugServerRunning && vm.debugServerUrl.isNotEmpty())
                         "已开启：${vm.debugServerUrl}（同一 WiFi 浏览器访问，实时日志与崩溃日志）"
                     else "端口 19865，开启后同一 WiFi 浏览器可访问实时日志与崩溃日志（默认关闭）",
-                    color = c.fgDim, fontSize = 10.sp,
+                    color = c.fgDim, fontSize = 11.sp, modifier = Modifier.padding(top = 1.dp),
                 )
             }
             Style.Switch(
@@ -390,7 +385,7 @@ fun SettingsScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
             // 原版「查看调试日志」打开独立子页（showDebugLogs），非行内展开
             Style.Button("查看调试日志",
-                { vm.loadDebugLogs(); vm.debugLogView = true }, fontSize = 11.sp)
+                { vm.loadDebugLogs(); vm.debugLogView = true })
         }
         // 原版 debug-log-count-line（font-size:11px;margin-top:6px）
         Text(
@@ -403,54 +398,24 @@ fun SettingsScreen(
             "崩溃日志: ${vm.crashLogCount} 个", color = c.fgDim, fontSize = 11.sp,
             modifier = Modifier.padding(bottom = 8.dp),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Style.Button("查看崩溃日志", {
-                showCrash = !showCrash
-                if (showCrash) vm.loadCrashLogs()
-            }, fontSize = 12.sp)
-            if (showCrash && vm.crashLogs.isNotEmpty()) {
-                Style.Button("清空", { vm.clearCrashLogs() }, kind = Style.Kind.Danger, fontSize = 12.sp)
-            }
+        Style.ButtonRow {
+            Style.Button("查看崩溃日志", { vm.crashLogView = true; vm.loadCrashLogs() })
         }
-        if (showCrash) {
-            Spacer(Modifier.height(8.dp))
-            if (vm.crashLogs.isEmpty()) {
-                Text("暂无崩溃日志", color = c.fgDim, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
-            } else {
-                vm.crashLogs.forEach { (name, size, mtime) ->
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = 3.dp)
-                            .clip(RoundedCornerShape(8.dp)).background(c.cardBg)
-                            .border(1.dp, c.cardBorder, RoundedCornerShape(8.dp))
-                            .padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(name, color = c.fg, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${size / 1024} KB · ${java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(mtime))}",
-                                color = c.fgDim, fontSize = 10.sp)
-                        }
-                        Style.Button("删除", { vm.deleteCrashLog(name) }, kind = Style.Kind.Ghost, fontSize = 11.sp)
-                    }
-                }
-            }
-        }
-
         // ---------- 更新（原版 <h2>更新</h2> + 检查更新按钮；「启动时检查更新」switch 已在上方）----------
         Style.H2("更新")
         Row(modifier = Modifier.fillMaxWidth()) {
-            Style.Button("检查更新", { vm.checkUpdateNow() }, fontSize = 12.sp)
+            Style.Button("检查更新", { vm.checkUpdateNow() })
         }
         // 原版 .switch-row（margin-top:8px）：启动时检查更新 —— 位于「更新」区内，不在「调试」区
         Row(
-            Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 24.dp),
+            Modifier.fillMaxWidth().padding(top = 8.dp + 11.dp, bottom = 11.dp + 24.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text("启动时检查更新", color = c.fg, fontSize = 12.5.sp)
+                Text("启动时检查更新", color = c.fg, fontSize = 13.sp)
                 Text(
                     "启动后静默检查 GitHub 新版本，有新版本才提示（仓库: xialiag/BBDownAndroid）",
-                    color = c.fgDim, fontSize = 10.sp,
+                    color = c.fgDim, fontSize = 11.sp, modifier = Modifier.padding(top = 1.dp),
                 )
             }
             Style.Switch(
@@ -702,5 +667,27 @@ private fun CompactField(label: String, modifier: Modifier = Modifier, content: 
             modifier = Modifier.alpha(0.7f),
         )
         content()
+    }
+}
+
+/**
+ * 设置页入口。原版 showDebugLogs / showCacheManage / showCrashLogs 都是**独立子页**
+ * （整页替换 + subHeader 写入 #tabs）。
+ *
+ * 注意：这里必须用 when 表达式分发，**不能**在 Composable 里写 early return ——
+ * 多次 return 会在重组时打乱 slot table，抛
+ * ArrayIndexOutOfBoundsException at androidx.compose.runtime.Stack.pop。
+ */
+@Composable
+fun SettingsScreen(
+    vm: AppViewModel,
+    onRequestAllFilesAccess: () -> Unit = {},
+    onRequestBatteryExempt: () -> Unit = {},
+) {
+    when {
+        vm.debugLogView -> DebugLogPage(vm)
+        vm.cacheView -> CacheManagePage(vm)
+        vm.crashLogView -> CrashLogPage(vm)
+        else -> SettingsMain(vm, onRequestAllFilesAccess, onRequestBatteryExempt)
     }
 }
