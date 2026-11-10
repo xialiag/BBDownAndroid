@@ -192,14 +192,12 @@ private fun androidx.compose.foundation.layout.ColumnScope.SearchForm(
 
 @Composable
 private fun UpperResultList(vm: AppViewModel) {
-    val c = AppTheme.colors
+    // 原版空态文案 .empty-state「未找到相关UP主」（wv17_app.js:1880）；
+    // 非空态是 <p class="lead">找到 N 个UP主</p>（:1884），不是 11.5sp 小字。
     if (vm.upperResults.isEmpty()) {
-        EmptyState("搜索UP主，查看投稿视频列表，支持直接下载")
+        EmptyState("未找到相关UP主")
     } else LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        item {
-            Text("找到 ${vm.upperResults.size} 个UP主", color = c.fgDim, fontSize = 11.5.sp,
-                modifier = Modifier.padding(vertical = 6.dp))
-        }
+        item { Style.Lead("找到 ${vm.upperResults.size} 个UP主") }
         itemsIndexed(vm.upperResults, key = { i, u -> "${u.mid}@$i" }) { i, u ->
             StaggeredItem(i) { UpperCard(u) { vm.openUpper(u) } }
         }
@@ -247,14 +245,11 @@ private fun UpperCard(u: UpperItem, onClick: () -> Unit) {
 
 @Composable
 private fun VideoResultList(vm: AppViewModel) {
-    val c = AppTheme.colors
+    // 原版空态「未找到相关视频」（wv17_app.js:1837），非空态 <p class="lead">找到 N 个视频</p>
     if (vm.videoResults.isEmpty()) {
-        EmptyState("搜索视频，点击即可解析下载")
+        EmptyState("未找到相关视频")
     } else LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        item {
-            Text("找到 ${vm.videoResults.size} 个视频", color = c.fgDim, fontSize = 11.5.sp,
-                modifier = Modifier.padding(vertical = 6.dp))
-        }
+        item { Style.Lead("找到 ${vm.videoResults.size} 个视频") }
         itemsIndexed(vm.videoResults, key = { i, v -> "${v.bvid}@$i" }) { i, v ->
             StaggeredItem(i) {
                 VideoCard(v) { vm.navigateToAddTaskWith(v.bvid) }
