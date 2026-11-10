@@ -137,11 +137,14 @@ object Style {
         itemRadius: Dp = 7.dp,
         gap: Dp = 3.dp,        // CSS .pill-group{gap:3px}
         fontSize: TextUnit = 12.sp,
+        // .search-type-tabs button{flex:1} → 撑满等分；.pill-group 无 flex，按内容宽
+        // 且 .compact-field>.pill-group{align-self:flex-start}（wv17_app.css:509）
+        fillWidth: Boolean = true,
     ) {
         val c = AppTheme.colors
         Row(
             modifier
-                .fillMaxWidth()
+                .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
                 .clip(RoundedCornerShape(10.dp))
                 .background(c.pillBg)
                 .border(1.dp, c.pillBorder, RoundedCornerShape(10.dp))
@@ -158,7 +161,7 @@ object Style {
                 val fg by animateColorAsState(if (active) Color.White else c.fgDim, label = "segFg")
                 Box(
                     Modifier
-                        .weight(1f)
+                        .then(if (fillWidth) Modifier.weight(1f) else Modifier)
                         .scale(scale)
                         .clip(RoundedCornerShape(itemRadius))
                         .background(bg)

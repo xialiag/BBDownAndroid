@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -202,18 +203,21 @@ fun SettingsScreen(
         }
         Spacer(Modifier.height(14.dp))
 
-        // ---------- 下载参数（原版 .compact-opts{flex-wrap;gap:12px} 网格）----------
-        // .compact-field{flex-direction:column;gap:5px}：字段并排时按内容宽度
+        // ---------- 下载参数 ----------
+        // 原版 .compact-opts{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:12px}
+        //      .compact-field{display:flex;flex-direction:column;gap:5px;min-width:0}
+        //      .compact-field>.pill-group{align-self:flex-start;max-width:100%}
+        // 字段宽=内容宽（无 flex-grow），pill 组不拉伸；行内字段按自然宽度排列。
         Row(
-            Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            CompactField("线程数", Modifier.weight(1f)) {
+            CompactField("线程数") {
                 Style.SegmentedTabs(
                     options = listOf("4", "8", "16"),
                     selected = when (vm.settings["threads"]) { "4" -> 0; "16" -> 2; else -> 1 },
                     onSelect = { vm.saveSetting("threads", listOf("4", "8", "16")[it]) },
-                    modifier = Modifier.fillMaxWidth(),
+                    fillWidth = false,
                 )
             }
             CompactField("默认模式", Modifier.weight(1f)) {
@@ -226,6 +230,7 @@ fun SettingsScreen(
                 )
             }
         }
+        Spacer(Modifier.height(12.dp))
         // 批量清晰度（独占一行，带长说明）
         CompactField("批量清晰度", Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
             Style.SelectBox(
@@ -252,6 +257,7 @@ fun SettingsScreen(
             options = listOf("AVC", "HEVC", "AV1"),
             selected = when (vm.settings["preferCodec"]) { "hevc" -> 1; "av1" -> 2; else -> 0 },
             onSelect = { vm.saveSetting("preferCodec", listOf("avc", "hevc", "av1")[it]) },
+            fillWidth = false,
         )
         // 原版编码优先级下的说明（wv17_app.js L3520，font-size:10px;margin-top:4px）
         Text(
@@ -261,11 +267,12 @@ fun SettingsScreen(
         )
 
         // ---------- API 类型（原版 pill-group：WEB/TV/APP/国际版）----------
-        FieldLabel("API 类型")
+        FieldLabel("API类型")
         Style.SegmentedTabs(
             options = listOf("WEB", "TV", "APP", "国际版"),
             selected = when (vm.apiType) { "tv" -> 1; "app" -> 2; "intl" -> 3; else -> 0 },
             onSelect = { vm.changeApiType(listOf("web", "tv", "app", "intl")[it]) },
+            fillWidth = false,
         )
         Text("选择解析/下载使用的API类型", color = c.fgDim, fontSize = 10.sp,
             modifier = Modifier.padding(bottom = 12.dp))
@@ -687,9 +694,12 @@ private fun CompactField(label: String, modifier: Modifier = Modifier, content: 
         modifier,
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
+        // 真值 .compact-field>label{font-size:10.5px;font-weight:600;letter-spacing:.3px;
+        //      text-transform:uppercase;opacity:.7}（wv17_app.css:510）
         Text(
             label, color = c.fgTitle, fontSize = 10.5.sp,
             fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp,
+            modifier = Modifier.alpha(0.7f),
         )
         content()
     }
