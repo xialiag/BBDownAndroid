@@ -17,6 +17,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -117,21 +118,16 @@ fun AppRoot(
     val c = AppTheme.colors
     // 原版 JS: const narrow = window.innerWidth < 768 → layout-narrow
     val narrow = LocalConfiguration.current.screenWidthDp < Spec.Layout.narrowBreakpoint
-    // .layout-narrow 时侧栏默认收起，点「任务列表」图标才全屏展开
-    var showSidebar by remember { mutableStateOf(false) }
-    // switchView 里 classList.remove('show-sidebar')：切视图自动收起
-    LaunchedEffect(vm.currentView) { if (narrow) showSidebar = false }
-
-    val sidebarVisible = if (narrow) showSidebar else true
-    val editorVisible = !(narrow && showSidebar)   // .layout-narrow.show-sidebar #editor{display:none}
+    // 原版：.ab-btn 一律 switchView()（wv17_app.js L4535），switchView 内 remove('show-sidebar')，
+    // 而全库没有任何 add('show-sidebar') 调用 → .layout-narrow.show-sidebar 是死规则，
+    // 窄屏下侧栏永不显示；任务列表即 explorer 视图的编辑区内容。
+    val sidebarVisible = !narrow
 
     Box(Modifier.fillMaxSize().background(c.bg)) {
         Column(Modifier.fillMaxSize()) {
-            TitleBar(vm)
+            TitleBar()
             Row(Modifier.weight(1f)) {
-                ActivityBar(vm, narrow) {
-                    if (narrow) showSidebar = !showSidebar
-                }
+                ActivityBar(vm)
 
                 // 侧栏：#sidebar flex-basis 动画（窄屏 0↔100%，宽屏 240dp）
                 val frac by animateFloatAsState(if (sidebarVisible) 1f else 0f, tween(200), label = "sidebarFrac")
@@ -146,7 +142,7 @@ fun AppRoot(
                     ) { SidebarContent(vm) }
                 }
 
-                if (editorVisible) {
+                run {
                     // #editor{display:flex;flex-direction:column}：.tabs 常驻条在滚动区之外，
                     // 空态也占位（.tabs{height:35px;background:var(--bg);border-bottom:1px solid var(--border)}）
                     Column(Modifier.weight(1f).fillMaxHeight().background(c.bg)) {
@@ -483,7 +479,7 @@ private fun EditorScrollbar(modifier: Modifier = Modifier) {
 private const val TABS_BACK_PATH = "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20z"
 
 @Composable
-private fun TitleBar(vm: AppViewModel) {
+private fun TitleBar() {
     val c = AppTheme.colors
     // #titlebar{ height:38px; padding:0 10px; border-bottom:1px solid var(--border) }
     Row(
@@ -518,7 +514,7 @@ private fun TitleBar(vm: AppViewModel) {
 }
 
 @Composable
-private fun ActivityBar(vm: AppViewModel, narrow: Boolean = false, onToggleSidebar: () -> Unit = {}) {
+private fun ActivityBar(vm: AppViewModel) {
     val c = AppTheme.colors
     Column(
         Modifier
@@ -533,10 +529,9 @@ private fun ActivityBar(vm: AppViewModel, narrow: Boolean = false, onToggleSideb
             NAV_ITEMS.forEach { item ->
                 ActivityIconButton(
                     selected = vm.currentView == item.view,
-                    onClick = {
-                        if (narrow && item.view == View.Explorer) onToggleSidebar()
-                        else vm.navigate(item.view)
-                    },
+                    // 原版 wv17_app.js L4535: .ab-btn 一律 onclick=()=>switchView(view)，
+                    // switchView 内部 remove('show-sidebar') —— 没有 sidebar toggle 逻辑
+                    onClick = { vm.navigate(item.view) },
                 ) { color -> Icon(item.icon, item.label, tint = color, modifier = Modifier.size(22.dp)) }
             }
         }
@@ -544,10 +539,9 @@ private fun ActivityBar(vm: AppViewModel, narrow: Boolean = false, onToggleSideb
             NAV_BOTTOM.forEach { item ->
                 ActivityIconButton(
                     selected = vm.currentView == item.view,
-                    onClick = {
-                        if (narrow && item.view == View.Explorer) onToggleSidebar()
-                        else vm.navigate(item.view)
-                    },
+                    // 原版 wv17_app.js L4535: .ab-btn 一律 onclick=()=>switchView(view)，
+                    // switchView 内部 remove('show-sidebar') —— 没有 sidebar toggle 逻辑
+                    onClick = { vm.navigate(item.view) },
                 ) { color -> Icon(item.icon, item.label, tint = color, modifier = Modifier.size(22.dp)) }
             }
         }
@@ -587,9 +581,12 @@ private fun SidebarContent(vm: AppViewModel) {
                 )
             }
         } else {
+            // .sidebar-body{padding:4px 0} + .task-item{margin:0 4px}
+            // → 容器上下 4dp、左右 0（卡片自身留 4dp 外边距）；相邻卡片间距 = 4+4 = 8dp
             androidx.compose.foundation.lazy.LazyColumn(
-                Modifier.fillMaxSize().padding(vertical = 4.dp, horizontal = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                Modifier.fillMaxSize().padding(vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(horizontal = 4.dp),
             ) {
                 items(vm.tasks.size) { i ->
                     val t = vm.tasks[i]
@@ -609,7 +606,8 @@ private fun SidebarTaskCard(t: DownloadTask, index: Int, selected: Boolean, onCl
     val c = AppTheme.colors
     val hasCover = t.pic.isNotEmpty()
     Box(
-        Modifier.fillMaxWidth().heightIn(min = 72.dp)
+        // 原版 .task-item{min-height:92px} —— 侧栏与编辑区共用同一卡片类
+        Modifier.fillMaxWidth().heightIn(min = 92.dp)
             .clip(RoundedCornerShape(12.dp))
             .then(
                 if (hasCover) Modifier

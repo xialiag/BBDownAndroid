@@ -127,11 +127,12 @@ private fun TaskListView(vm: AppViewModel, tasks: List<DownloadTask>) {
                 )
             }
         } else {
-            // .sb-items.main-task-list：卡片列表（.task-item margin:0 4px）
+            // .main-task-list{padding:4px 8px} + .main-task-list .task-item{margin:4px 0}
+            // → 容器左右 8dp；相邻卡片间距 = 4+4 = 8dp；首尾各 4dp（容器 4 + 卡片 4）
             LazyColumn(
-                Modifier.fillMaxSize().padding(horizontal = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                contentPadding = PaddingValues(vertical = 6.dp),
+                Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(vertical = 8.dp),
             ) {
                 itemsIndexed(filtered, key = { i, t -> "${t.taskId}@$i" }) { idx, t ->
                     TaskCard(
