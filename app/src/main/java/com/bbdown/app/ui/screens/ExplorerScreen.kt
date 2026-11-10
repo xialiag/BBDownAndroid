@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.bbdown.app.core.DownloadTask
 import com.bbdown.app.ui.AppViewModel
+import com.bbdown.app.ui.SvgPath
 import com.bbdown.app.ui.components.EmptyState
 import com.bbdown.app.ui.components.BBDownLogo
 import com.bbdown.app.ui.style.Style
@@ -301,7 +302,7 @@ private fun TaskCard(
                 )
                 Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    StatusDot(t.status)
+                    StatusDot(t.status, hasCover)
                     Spacer(Modifier.width(6.dp))
                     Text(
                         buildString {
@@ -319,16 +320,30 @@ private fun TaskCard(
     }
 }
 
-/** 状态小圆点（原版 taskStatusDot） */
+/**
+ * 状态圆点（原版 taskStatusDot + .dot-* 配色）：
+ *   .dot-done{background:badge-done-bg(#1f3a1f);color:success}
+ *   .dot-failed{background:badge-fail-bg(#3a1f1f);color:error}
+ *   .dot-canceled{background:border-light;color:fg-dim}
+ *   .dot-paused{background:warn;color:#fff}
+ *   有封面时（.has-cover .dot-*）改亮色半透明底 + 亮字，保证叠在封面上可见
+ */
 @Composable
-private fun StatusDot(status: Int) {
+private fun StatusDot(status: Int, hasCover: Boolean = false) {
     val c = AppTheme.colors
-    val color = when (status) {
-        DownloadTask.STATUS_DONE -> c.success
-        DownloadTask.STATUS_FAILED -> c.error
-        DownloadTask.STATUS_PAUSED -> c.warn
-        DownloadTask.STATUS_PARSING, DownloadTask.STATUS_DOWNLOADING, DownloadTask.STATUS_MUXING -> c.accent
-        else -> c.fgDim
+    // (bg, fg) 对应原版 .dot-* 与 .has-cover .dot-*
+    val (bg, fg) = when (status) {
+        DownloadTask.STATUS_DONE ->
+            if (hasCover) Color(0x4089D185) to Color(0xFFA8E8A4) else Color(0xFF1F3A1F) to c.success
+        DownloadTask.STATUS_FAILED ->
+            if (hasCover) Color(0x40F48771) to Color(0xFFF6A898) else Color(0xFF3A1F1F) to c.error
+        DownloadTask.STATUS_CANCELED ->
+            if (hasCover) Color(0x1AFFFFFF) to Color(0x66FFFFFF) else c.borderLight to c.fgDim
+        DownloadTask.STATUS_PAUSED ->
+            if (hasCover) Color(0x4DCCA700) to Color(0xFFFFD966) else c.warn to Color.White
+        DownloadTask.STATUS_PARSING, DownloadTask.STATUS_DOWNLOADING, DownloadTask.STATUS_MUXING ->
+            c.accent.copy(alpha = if (hasCover) 0.25f else 1f) to Color.White
+        else -> c.fgDim.copy(alpha = if (hasCover) 0.25f else 1f) to Color.White
     }
     // 运行中呼吸
     val infinite = rememberInfiniteTransition(label = "dot")
@@ -337,7 +352,11 @@ private fun StatusDot(status: Int) {
     } else {
         remember { androidx.compose.runtime.mutableStateOf(1f) }
     }
-    Box(Modifier.size(6.dp).alpha(a).clip(RoundedCornerShape(percent = 50)).background(color))
+    // 原版 .dot 尺寸见 taskStatusDot：小方点 + 内嵌文字/图标色
+    Box(
+        Modifier.size(6.dp).alpha(a).clip(RoundedCornerShape(percent = 50))
+            .background(bg).border(0.dp, fg),
+    )
 }
 
 private fun statusText(status: Int): String = when (status) {
@@ -408,9 +427,11 @@ private fun TaskDetail(vm: AppViewModel, t: DownloadTask) {
     LazyColumn(Modifier.fillMaxSize().page()) {
         // 标题
         item {
-            Text(t.title, color = c.fgBright, fontSize = 20.sp, fontWeight = FontWeight.Light,
-                lineHeight = 27.sp)
+            // .detail-title{font-size:17px;font-weight:500;color:fg-bright;margin:0 0 4px;line-height:1.35}
+            Text(t.title, color = c.fgBright, fontSize = 17.sp, fontWeight = FontWeight.Medium,
+                lineHeight = 23.sp)
             Spacer(Modifier.height(4.dp))
+            // .detail-meta{color:fg-dim;font-size:12px;margin-bottom:16px}
             Text(
                 buildString {
                     if (t.pages.size > 1) append("${t.pages.size} 个分P · ")
@@ -437,12 +458,16 @@ private fun TaskDetail(vm: AppViewModel, t: DownloadTask) {
         item {
             Row(
                 Modifier.clip(RoundedCornerShape(10.dp))
+                    // .state-running{background:badge-run-bg(#3d1f2a);color:accent}
+                    // .state-success{background:badge-done-bg(#1f3a1f);color:success}
+                    // .state-failed{background:badge-fail-bg(#3a1f1f);color:error}
+                    // .state-paused{background:rgba(204,167,0,.2);color:warn}
                     .background(
                         when (t.status) {
-                            DownloadTask.STATUS_DONE -> c.success.copy(alpha = 0.15f)
-                            DownloadTask.STATUS_FAILED -> c.error.copy(alpha = 0.15f)
-                            DownloadTask.STATUS_PAUSED -> c.warn.copy(alpha = 0.15f)
-                            else -> c.accent.copy(alpha = 0.15f)
+                            DownloadTask.STATUS_DONE -> Color(0xFF1F3A1F)
+                            DownloadTask.STATUS_FAILED -> Color(0xFF3A1F1F)
+                            DownloadTask.STATUS_PAUSED -> Color(0x33CCA700)
+                            else -> Color(0xFF3D1F2A)
                         }
                     )
                     .padding(horizontal = 9.dp, vertical = 3.dp),
@@ -459,6 +484,18 @@ private fun TaskDetail(vm: AppViewModel, t: DownloadTask) {
                     })
             }
             Spacer(Modifier.height(14.dp))
+        }
+        // 错误信息（原版 .task-err：color error / 12px / padding 10 / bg error-bg / radius 4）
+        if (t.errorMsg.isNotEmpty()) {
+            item {
+                Text(
+                    t.errorMsg, color = c.error, fontSize = 12.sp,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(c.errorBg)
+                        .padding(10.dp),
+                )
+            }
         }
         // 进度
         item {
@@ -490,45 +527,83 @@ private fun TaskDetail(vm: AppViewModel, t: DownloadTask) {
                 Spacer(Modifier.height(10.dp))
             }
         }
-        // .stat-grid 2 列
+        // .stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0}
         item {
+            Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatCard("状态", statusText(t.status), Modifier.weight(1f))
                 StatCard("分P数", "${t.pages.size}", Modifier.weight(1f))
             }
             Spacer(Modifier.height(14.dp))
         }
-        // 输出文件
+        // 输出文件（原版 wv17_app.js L1177-1191）
+        // .file-item{display:flex;align-items:center;gap:8px;padding:10px;card-bg;border card-border;
+        //            radius 8;margin-top:8px;font-size:12px}
+        //   svg 文件图标(16px, fg-dim) | .fi-content(.fi-name 12.5px fg-bright 500 +
+        //   .fi-path-full 10.5px mono fg-dim .7) | 「打开」按钮(btn-sec 11px padding 4px 10px)
         if (t.outputFiles.isNotEmpty()) {
             item { Style.H2("输出文件") }
             items(t.outputFiles.size) { i ->
                 val f = t.outputFiles[i]
-                Text(
-                    f.substringAfterLast('/'),
-                    color = c.fg, fontSize = 12.sp,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
-                        .clip(RoundedCornerShape(8.dp)).background(c.cardBg)
+                val parts = f.split('/')
+                val fileName = parts.lastOrNull()?.ifEmpty { f } ?: f
+                val dirPath = parts.dropLast(1).joinToString("/")
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(c.cardBg)
                         .border(1.dp, c.cardBorder, RoundedCornerShape(8.dp))
                         .padding(10.dp),
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    // 原版内联 SVG: M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z
+                    SvgPath("M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z",
+                        c.fgDim, Modifier.size(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            fileName, color = c.fgBright, fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        if (dirPath.isNotEmpty()) {
+                            Text(
+                                dirPath, color = c.fgDim.copy(alpha = 0.7f), fontSize = 10.5.sp,
+                                fontFamily = MonoFamily, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Style.Button("打开", { vm.openFile(f) }, kind = Style.Kind.Secondary,
+                        fontSize = 11.sp, padV = 4.dp, padH = 10.dp)
+                }
             }
         }
         // 操作按钮
         item {
             Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            // 原版 .detail-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;align-items:center}
+            Row(
+                Modifier.fillMaxWidth().padding(top = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // 暂停/继续/重试：btn-primary + 14px 图标（wv17_app.js L1194-1196）
                 when {
-                    running -> {
-                        Style.Button("暂停", { vm.pauseTask(t.taskId) }, height = 36.dp)
-                        Style.Button("取消", { vm.cancelTask(t.taskId) }, kind = Style.Kind.Danger, height = 36.dp)
-                    }
+                    running || t.status == DownloadTask.STATUS_PENDING ->
+                        Style.Button("暂停", { vm.pauseTask(t.taskId) }, kind = Style.Kind.Primary, fontSize = 13.sp)
                     t.status == DownloadTask.STATUS_PAUSED ->
-                        Style.Button("继续下载", { vm.resumeTask(t.taskId) }, kind = Style.Kind.Primary, height = 36.dp)
+                        Style.Button("继续下载", { vm.resumeTask(t.taskId) }, kind = Style.Kind.Primary, fontSize = 13.sp)
                     t.status == DownloadTask.STATUS_FAILED || t.status == DownloadTask.STATUS_CANCELED ->
-                        Style.Button("重试", { vm.retryTask(t.taskId) }, kind = Style.Kind.Primary, height = 36.dp)
+                        Style.Button("重试", { vm.retryTask(t.taskId) }, kind = Style.Kind.Primary, fontSize = 13.sp)
                 }
-                Style.Button("删除", { vm.removeTask(t.taskId); vm.selectedTaskId = null },
-                    kind = Style.Kind.Ghost, height = 36.dp)
+                // 取消下载：btn-danger（仅运行中）
+                if (running) {
+                    Style.Button("取消下载", { vm.cancelTask(t.taskId) }, kind = Style.Kind.Danger, fontSize = 13.sp)
+                }
+                // 删除：da-delete（透明底 + border-light 边框），且仅「非运行中且未完成」时显示
+                if (!running && t.status != DownloadTask.STATUS_DONE) {
+                    Style.Button("删除", { vm.removeTask(t.taskId); vm.selectedTaskId = null },
+                        kind = Style.Kind.Ghost, fontSize = 13.sp, padV = 8.dp, padH = 14.dp)
+                }
             }
             Spacer(Modifier.height(24.dp))
         }

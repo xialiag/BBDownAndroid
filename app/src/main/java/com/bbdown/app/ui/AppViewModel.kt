@@ -123,6 +123,12 @@ class AppViewModel : ViewModel() {
 
     fun changeTaskFilter(f: String) { taskFilter = f }
 
+    /** 打开输出文件（原版 openFile → bridgeOpenFile） */
+    fun openFile(path: String) = viewModelScope.launch {
+        val ok = runCatching { withContext(Dispatchers.IO) { bridgeOpenFile(path) } }.isSuccess
+        if (!ok) toast("打开失败：$path", true)
+    }
+
     /** 滑动选中锚点（原版 _taskSwipeAnchor）：管理模式下滑动做范围选择 */
     var taskSwipeAnchor by mutableStateOf<String?>(null)
 

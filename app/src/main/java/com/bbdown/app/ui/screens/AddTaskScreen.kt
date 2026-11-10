@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -222,13 +223,24 @@ fun AddTaskScreen(vm: AppViewModel) {
 
                     // 合集横幅（原版 .collection-banner：检测到合集时显示入口）
                     vm.collectionInfo?.let { col ->
+                        // .collection-banner{display:flex;gap:12px;padding:12px 14px;margin-bottom:14px;
+                        //   border:1px solid var(--accent);border-radius:12px;
+                        //   background:linear-gradient(135deg,rgba(251,114,153,.08),rgba(251,114,153,.03))}
                         Row(
-                            Modifier.fillMaxWidth().padding(top = 12.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(c.accent.copy(alpha = 0.12f))
-                                .border(1.dp, c.accent.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-                                .padding(12.dp),
+                            Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(
+                                            c.accent.copy(alpha = 0.08f),
+                                            c.accent.copy(alpha = 0.03f),
+                                        )
+                                    )
+                                )
+                                .border(1.dp, c.accent, RoundedCornerShape(12.dp))
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text("合集：${col.title}", color = c.fgBright, fontSize = 13.sp,
