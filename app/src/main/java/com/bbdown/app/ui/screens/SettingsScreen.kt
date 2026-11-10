@@ -202,41 +202,49 @@ fun SettingsScreen(
         }
         Spacer(Modifier.height(14.dp))
 
-        // ---------- 线程数（原版分段控件 4/8/16）----------
-        FieldLabel("线程数")
-        Style.SegmentedTabs(
-            options = listOf("4", "8", "16"),
-            selected = when (vm.settings["threads"]) { "4" -> 0; "16" -> 2; else -> 1 },
-            onSelect = { vm.saveSetting("threads", listOf("4", "8", "16")[it]) },
-        )
-
-        // ---------- 下载内容 ----------
-        FieldLabel("默认模式")
-        Style.SelectBox(
-            options = MODE_LABELS.map { it.second },
-            selectedIndex = MODE_LABELS.indexOfFirst { it.first == (vm.settings["downloadMode"] ?: "all") }.coerceAtLeast(0),
-            onSelect = { vm.saveSetting("downloadMode", MODE_LABELS[it].first) },
-        )
-
-        // 批量清晰度（原版下拉 + 下方详细说明）
-        FieldLabel("批量清晰度")
-        Style.SelectBox(
-            options = listOf(
-                "自动（每视频取最高，含8K/杜比视界）",
-                "8K 超高清", "杜比视界", "HDR 真彩", "4K 超清",
-                "1080P 高帧率", "1080P 高码率", "1080P 高清",
-                "720P 高帧率", "720P 高清", "480P 清晰", "360P 流畅",
-            ),
-            selectedIndex = 0,
-            onSelect = { },
-        )
-        // 原版说明：批量/合集下载的清晰度偏好（三行灰字 10.5px）
-        Text(
-            "批量/合集下载的清晰度偏好：自动=每个视频独立取最高可用（含 8K/杜比视界，不区分编码）；" +
-                "固定值=有则用，没有自动回退该视频最高可用",
-            color = c.fgDim, fontSize = 10.5.sp, lineHeight = 15.sp,
-            modifier = Modifier.padding(top = 5.dp, bottom = 12.dp),
-        )
+        // ---------- 下载参数（原版 .compact-opts{flex-wrap;gap:12px} 网格）----------
+        // .compact-field{flex-direction:column;gap:5px}：字段并排时按内容宽度
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            CompactField("线程数", Modifier.weight(1f)) {
+                Style.SegmentedTabs(
+                    options = listOf("4", "8", "16"),
+                    selected = when (vm.settings["threads"]) { "4" -> 0; "16" -> 2; else -> 1 },
+                    onSelect = { vm.saveSetting("threads", listOf("4", "8", "16")[it]) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            CompactField("默认模式", Modifier.weight(1f)) {
+                Style.SelectBox(
+                    options = MODE_LABELS.map { it.second },
+                    selectedIndex = MODE_LABELS.indexOfFirst {
+                        it.first == (vm.settings["downloadMode"] ?: "all")
+                    }.coerceAtLeast(0),
+                    onSelect = { vm.saveSetting("downloadMode", MODE_LABELS[it].first) },
+                )
+            }
+        }
+        // 批量清晰度（独占一行，带长说明）
+        CompactField("批量清晰度", Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+            Style.SelectBox(
+                options = listOf(
+                    "自动（每视频取最高，含8K/杜比视界）",
+                    "8K 超高清", "杜比视界", "HDR 真彩", "4K 超清",
+                    "1080P 高帧率", "1080P 高码率", "1080P 高清",
+                    "720P 高帧率", "720P 高清", "480P 清晰", "360P 流畅",
+                ),
+                selectedIndex = 0,
+                onSelect = { },
+            )
+            Text(
+                "批量/合集下载的清晰度偏好：自动=每个视频独立取最高可用（含 8K/杜比视界，不区分编码）；" +
+                    "固定值=有则用，没有自动回退该视频最高可用",
+                color = c.fgDim, fontSize = 10.sp, lineHeight = 15.sp,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
 
         // ---------- 编码优先级 ----------
         FieldLabel("编码优先级")
@@ -244,6 +252,7 @@ fun SettingsScreen(
             options = listOf("AVC", "HEVC", "AV1"),
             selected = when (vm.settings["preferCodec"]) { "hevc" -> 1; "av1" -> 2; else -> 0 },
             onSelect = { vm.saveSetting("preferCodec", listOf("avc", "hevc", "av1")[it]) },
+            modifier = Modifier.padding(bottom = 12.dp),
         )
 
         // ---------- API 类型（原版 pill-group：WEB/TV/APP/国际版）----------
@@ -659,4 +668,20 @@ private fun levelColor(lvl: String, c: com.bbdown.app.ui.theme.Palette): Color =
     "W" -> c.warn
     "I" -> c.success
     else -> c.fgDim
+}
+
+/** `.compact-field{display:flex;flex-direction:column;gap:5px;min-width:0}` + label 样式 */
+@Composable
+private fun CompactField(label: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val c = AppTheme.colors
+    Column(
+        modifier,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Text(
+            label, color = c.fgTitle, fontSize = 10.5.sp,
+            fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp,
+        )
+        content()
+    }
 }

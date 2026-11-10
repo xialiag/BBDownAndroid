@@ -132,19 +132,18 @@ object Style {
         selected: Int,
         onSelect: (Int) -> Unit,
         modifier: Modifier = Modifier,
-        itemPadV: Dp = 7.dp,
+        itemPadV: Dp = 6.dp,   // CSS .pill-group button{padding:6px 14px}
         fontSize: TextUnit = 12.sp,
     ) {
         val c = AppTheme.colors
         Row(
             modifier
                 .fillMaxWidth()
-                .padding(bottom = 14.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(c.pillBg)
                 .border(1.dp, c.pillBorder, RoundedCornerShape(10.dp))
                 .padding(3.dp),
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp),
         ) {
             options.forEachIndexed { i, label ->
                 val active = i == selected
@@ -158,10 +157,10 @@ object Style {
                     Modifier
                         .weight(1f)
                         .scale(scale)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(7.dp))
                         .background(bg)
                         .clickable(interactionSource = interaction, indication = null) { onSelect(i) }
-                        .padding(horizontal = 12.dp, vertical = itemPadV),
+                        .padding(horizontal = 14.dp, vertical = itemPadV),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(label, color = fg, fontSize = fontSize,
@@ -249,7 +248,8 @@ object Style {
         Box(
             m.clip(RoundedCornerShape(8.dp)).background(bg).border(1.dp, bd, RoundedCornerShape(8.dp))
                 .then(if (enabled) Modifier.clickable(interactionSource = interaction, indication = null, onClick = onClick) else Modifier)
-                // CSS: .btn-sec 有 border:1px 且占布局，.btn-primary 无边框；Compose border 不占尺寸
+                // 实测：.btn-sec 有 border:1px 但 Compose border 不占尺寸 → +1dp 补偿；
+                // .btn-primary 无 border，行盒差由字体决定，不补。
                 .padding(horizontal = padH, vertical = if (kind == Kind.Secondary) padV + 1.dp else padV),
             contentAlignment = Alignment.Center,
         ) {

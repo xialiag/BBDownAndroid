@@ -112,8 +112,9 @@ fun AddTaskScreen(vm: AppViewModel) {
         // 输入行。原版 input[type=text]{padding:9px 10px;font-size:13px;border:1px solid border-light;
         // border-radius:8px} 单行 → 实际高度 9+9+13*1.2+2 ≈ 35.6dp（实测 base 35.6dp）。
         // 此前用 height(44.dp)+maxLines(3) 导致内容撑高到 64dp。
-        // .view .lead{margin:0 0 8px} + .parse-box 上方 p 的 margin 6px（非合并）= 14dp
-        Row(Modifier.padding(top = 1.5.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        // 实测 base 按钮底→hint 顶 17.1dp；Compose 用 14+6=20dp 后实测 22.9dp（偏大 5.8dp）
+        // → bottom 取 8.dp
+        Row(Modifier.padding(top = 1.5.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
                     .weight(1f)

@@ -499,7 +499,8 @@ private fun LoginView(vm: AppViewModel) {
             Text(vm.qrStatus, color = if (vm.qrStatus.contains("成功")) c.success else c.fgDim, fontSize = 13.sp)
             Spacer(Modifier.height(14.dp))
             // 原版：常驻「跳转B站确认」，仅二维码过期时才显示「刷新二维码」
-            Style.Button("跳转B站确认", { vm.openBiliApp() }, kind = Style.Kind.Primary)
+            // 原版 inline: font-size:13px;padding:9px 22px（水平 22，非默认 18）
+            Style.Button("跳转B站确认", { vm.openBiliApp() }, kind = Style.Kind.Primary, padH = 22.dp)
             if (vm.qrStatus.contains("过期")) {
                 Spacer(Modifier.height(8.dp))
                 Style.Button("刷新二维码", { vm.startQrLogin(vm.loginMode) }, fontSize = 12.sp)
