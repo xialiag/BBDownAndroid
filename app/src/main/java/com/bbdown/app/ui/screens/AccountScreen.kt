@@ -165,10 +165,10 @@ private fun AccountMainContent(vm: AppViewModel) {
                                     }
                                 }
                             }
-                            if (vm.webLogin || vm.tvLogin) {
-                                Spacer(Modifier.height(12.dp))
-                                Style.Button("退出登录", { vm.logout(true) }, kind = Style.Kind.Danger, fontSize = 11.sp)
-                            } else {
+                            // 原版主视图没有「退出登录」按钮 —— 登出在「授权管理」页的
+                            // 「取消授权」（wv17_app.js L2383/L2393 doLogoutWeb/doLogoutTv），
+                            // 点击头像进入该页。此处仅保留「登录失效」提示。
+                            if (!vm.webLogin && !vm.tvLogin) {
                                 Spacer(Modifier.height(12.dp))
                                 Text("网页版登录已失效，请到 B站 App 重新扫码后回来刷新",
                                     color = c.warn, fontSize = 11.sp)
@@ -635,7 +635,9 @@ private fun LoginSectionTitle(text: String, modifier: Modifier = Modifier) {
     val c = AppTheme.colors
     Column(modifier.padding(bottom = 16.dp)) {
         Text(text, color = c.fgBright, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(12.dp))
+        // CSS padding-bottom:12px 从行盒底算；Compose 16sp 字形下沿留白多 ~3.6dp，
+        // 实测标题字形底→线 15.6dp（应为 12dp）→ 取 8dp 补偿
+        Spacer(Modifier.height(8.dp))
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.cardBorder))
     }
 }
