@@ -1,5 +1,10 @@
 package com.bbdown.app.ui.screens
 
+import com.bbdown.app.ui.formatDuration
+
+import com.bbdown.app.ui.SvgPath
+import com.bbdown.app.ui.VideoItem
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -211,28 +216,24 @@ private fun AddTaskForm(vm: AppViewModel) {
         ) {
             vm.videoInfo?.let { info ->
                 Column(Modifier.padding(top = 14.dp)) {
-                    Row {
-                        Box(
-                            Modifier.width(110.dp).aspectRatio(16f / 9f)
-                                .clip(RoundedCornerShape(Dimens.radiusMd)).background(c.bgInput),
-                        ) {
-                            if (info.pic.isNotEmpty()) {
-                                AsyncImage(
-                                    model = normalizePic(info.pic), contentDescription = null,
-                                    contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
-                                )
-                            }
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(info.title, color = c.fgBright, fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                            if (info.upperName.isNotEmpty()) {
-                                Spacer(Modifier.height(4.dp))
-                                Text(info.upperName, color = c.fgDim, fontSize = 11.sp)
-                            }
-                        }
-                    }
+                    // 原版 renderEditor_ParseFlow：<div class="vc-list"> 内放一个完整
+                    // videoCardHTML（showUpper:true），不是自造的简化封面行
+                    VideoCard(
+                        VideoItem(
+                            bvid = info.bvid,
+                            title = info.title,
+                            pic = info.pic,
+                            ownerName = info.upperName,
+                            ownerFace = info.ownerFace,
+                            ownerMid = info.ownerMid,
+                            duration = formatDuration(info.duration),
+                            play = info.play,
+                            danmaku = info.danmaku,
+                            pubdate = info.pubTime,
+                        ),
+                        checked = null,
+                        onClick = { },
+                    )
 
                     // 合集横幅（原版 .collection-banner：检测到合集时显示入口）
                     vm.collectionInfo?.let { col ->
@@ -267,38 +268,68 @@ private fun AddTaskForm(vm: AppViewModel) {
                         Spacer(Modifier.height(12.dp))
                     }
 
-                    // 分P 选择
+                    // 分P 选择（原版 wv17_app.js:1513-1525 + CSS :469-477）
+                    //   .compact-row：label.field-label「分P选择」+「N/M 已选」+ 全选(auto)/取消(10px 3/8)
+                    //   .page-list{max-height:220px;overflow:auto;border 1px;radius 8;card-bg;mb 14}
+                    //   .page-item{gap:10px;padding:10px 12px;border-bottom 1px border-light；末项无}
                     if (info.pages.size > 1) {
-                        SectionTitle("分P (${vm.selectedPages.size}/${info.pages.size})")
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Style.Button("全选", { vm.selectAllPages(true, info.pages.map { it.index }) }, fontSize = 11.sp)
-                            Style.Button("取消全选", { vm.selectAllPages(false, emptyList()) }, fontSize = 11.sp)
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("分P选择", color = c.fgTitle, fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium)
+                            Text("${vm.selectedPages.size}/${info.pages.size} 已选",
+                                color = c.fgDim, fontSize = 11.sp)
+                            Spacer(Modifier.weight(1f))
+                            Style.Button("全选", { vm.selectAllPages(true, info.pages.map { it.index }) },
+                                fontSize = 10.sp, padV = 3.dp, padH = 8.dp)
+                            Style.Button("取消", { vm.selectAllPages(false, emptyList()) },
+                                fontSize = 10.sp, padV = 3.dp, padH = 8.dp)
                         }
-                        Spacer(Modifier.height(6.dp))
-                        info.pages.forEach { p ->
-                            val sel = vm.selectedPages.contains(p.index)
-                            PressableBox(
-                                onClick = { vm.togglePage(p.index) },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 2.dp)
-                                    .clip(RoundedCornerShape(Dimens.radiusSm))
-                                    .background(if (sel) c.bgActive else c.bgInput)
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                        Spacer(Modifier.height(8.dp))
+                        Column(
+                            Modifier.fillMaxWidth()
+                                .heightIn(max = 220.dp)
+                                .verticalScroll(rememberScrollState())
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(c.cardBg)
+                                .border(1.dp, c.cardBorder, RoundedCornerShape(8.dp))
+                                .padding(bottom = 14.dp),
+                        ) {
+                            info.pages.forEachIndexed { i, p ->
+                                val sel = vm.selectedPages.contains(p.index)
+                                Row(
+                                    Modifier.fillMaxWidth()
+                                        .clickable { vm.togglePage(p.index) }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    // .checkbox{18x18;border 2px border-light;radius 4;bg-input}
                                     Box(
-                                        Modifier.size(14.dp).clip(RoundedCornerShape(4.dp))
-                                            .background(if (sel) c.accent else c.pillBg)
-                                            .border(1.dp, if (sel) c.accent else c.pillBorder, RoundedCornerShape(4.dp)),
+                                        Modifier.size(18.dp).clip(RoundedCornerShape(4.dp))
+                                            .background(if (sel) c.accent else c.bgInput)
+                                            .border(2.dp, if (sel) c.accent else c.borderLight,
+                                                RoundedCornerShape(4.dp)),
                                         contentAlignment = Alignment.Center,
-                                    ) { if (sel) Text("✓", color = androidx.compose.ui.graphics.Color.White, fontSize = 10.sp) }
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("P${p.index} ${p.title}", color = c.fg, fontSize = 11.5.sp,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    ) {
+                                        if (sel) SvgPath("M5 10.5L8.5 14L15 7", Color.White,
+                                            Modifier.size(11.dp))
+                                    }
+                                    // .pi-title{12.5px;fg;nowrap ellipsis}
+                                    Text("P${p.index} ${p.title}", color = c.fg, fontSize = 12.5.sp,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f))
+                                }
+                                if (i != info.pages.lastIndex) {
+                                    // .page-item{border-bottom:1px solid var(--border-light)}
+                                    Box(Modifier.fillMaxWidth().height(1.dp).background(c.borderLight))
                                 }
                             }
                         }
+                        Spacer(Modifier.height(14.dp))
                     }
 
                     // 下载选项（原版 downloadOptsHTML）：内容/视频流/音频流 均为 .compact-field + 下拉
