@@ -147,6 +147,9 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // 恢复完任务后再清理孤儿断点文件（此时才知道哪些临时文件还有对应任务）
+        try { TaskManager.purgeOrphanTempFiles() } catch (_: Exception) {}
+
         webView = WebView(this)
         // WebView 背景色根据用户主题动态匹配，避免 HTML 加载前的白色闪烁，
         // 同时保证深色/浅色/跟随系统三种主题下背景与 CSS --bg 一致。
