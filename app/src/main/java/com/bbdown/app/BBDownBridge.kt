@@ -521,12 +521,16 @@ class BBDownBridge(private val context: Context, private val webView: WebView) {
     fun fetchImage(reqId: Int, url: String) {
         executor.execute {
             try {
-                val bytes = Http.getBytes(url, referer = "https://www.bilibili.com/")
+                // 磁盘缓存命中则跳过网络（冷启动时整屏封面/头像不再重复下载）
+                val diskHit = ImageDiskCache.get(url)
+                val bytes = diskHit ?: Http.getBytes(url, referer = "https://www.bilibili.com/")
+                    .also { ImageDiskCache.put(url, it) }
                 val base64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
                 val type = detectImageType(bytes, url)
                 val j = JSONObject()
                 j.put("data", base64)
                 j.put("type", type)
+                j.put("cached", diskHit != null)
                 ok(reqId, j)
             } catch (e: Exception) {
                 Logger.w("Bridge", "fetchImage 失败: $url - ${e.message}")
@@ -1717,14 +1721,21 @@ class BBDownBridge(private val context: Context, private val webView: WebView) {
                 // 兼容旧前端的 logs 字段（总量）
                 j.put("logs", crashLogSize + debugLogSize)
                 j.put("logCount", crashLogCount + debugLogCount)
-                // WebView 缓存
+                // 封面/头像磁盘缓存（cacheDir/imgcache），单独统计，避免与 WebView 缓存混算
+                val imgCacheSize = ImageDiskCache.size()
+                j.put("imgCache", imgCacheSize)
+                // WebView 缓存（排除 imgcache 目录，否则会与上一项重复计数）
                 var webCacheSize = 0L
                 val cacheDir = context.cacheDir
                 if (cacheDir.exists()) {
-                    cacheDir.walkTopDown().forEach { f -> if (f.isFile) webCacheSize += f.length() }
+                    cacheDir.walkTopDown().forEach { f ->
+                        if (f.isFile && !f.absolutePath.contains("/${'$'}{ImageDiskCache.dirName()}/")) {
+                            webCacheSize += f.length()
+                        }
+                    }
                 }
                 j.put("webCache", webCacheSize)
-                j.put("total", tempSize + crashLogSize + debugLogSize + webCacheSize)
+                j.put("total", tempSize + crashLogSize + debugLogSize + webCacheSize + imgCacheSize)
                 ok(reqId, j)
             } catch (e: Exception) {
                 err(reqId, "获取缓存大小失败: ${e.message}")
@@ -1750,6 +1761,9 @@ class BBDownBridge(private val context: Context, private val webView: WebView) {
                                 }
                             }
                         }
+                    }
+                    "imgCache" -> {
+                        cleared += ImageDiskCache.clear()
                     }
                     "logs" -> {
                         val logDir = File(context.getExternalFilesDir(null), "logs")

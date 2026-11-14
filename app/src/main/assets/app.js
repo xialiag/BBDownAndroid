@@ -3816,6 +3816,13 @@ async function showCacheManage(){
         </div>
         <div class="cache-item">
           <div class="ci-info">
+            <div class="ci-name">图片缓存</div>
+            <div class="ci-desc">${fmtCacheSize(s.imgCache||0)}<br>封面与头像的本地缓存（重启后仍可命中，清理后需重新下载）</div>
+          </div>
+          <button class="btn btn-sec cache-clear-btn ${(s.imgCache||0)>0?'':'disabled'}" onclick="clearCacheItem('imgCache')">清理</button>
+        </div>
+        <div class="cache-item">
+          <div class="ci-info">
             <div class="ci-name">WebView 缓存</div>
             <div class="ci-desc">${fmtCacheSize(s.webCache)}<br>网页资源缓存，清理后首次加载稍慢</div>
           </div>
@@ -3838,7 +3845,7 @@ async function showCacheManage(){
 
 /** 清理指定类型的缓存 */
 async function clearCacheItem(type){
-  const names = {temp:'下载临时文件', crashLogs:'崩溃日志', debugLogs:'调试日志', logs:'日志文件', webCache:'WebView缓存', all:'全部缓存'};
+  const names = {temp:'下载临时文件', crashLogs:'崩溃日志', debugLogs:'调试日志', logs:'日志文件', imgCache:'图片缓存', webCache:'WebView缓存', all:'全部缓存'};
   showConfirm({
     title: '清理缓存',
     message: `确定清理${names[type]||'缓存'}吗？`,
@@ -3848,8 +3855,8 @@ async function clearCacheItem(type){
       try{
         const res = await callBridge('clearCache', type);
         toast(`已清理 ${fmtCacheSize(res.cleared)}`, 'ok');
-        // 清理图片缓存（JS端 blob URL）
-        if(type === 'all' || type === 'webCache'){
+        // 清理图片缓存（JS 端内存 blob + 原生磁盘缓存）
+        if(type === 'all' || type === 'webCache' || type === 'imgCache'){
           clearImgCache();
         }
         showCacheManage();
