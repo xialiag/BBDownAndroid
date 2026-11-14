@@ -146,7 +146,6 @@ class MainActivity : AppCompatActivity() {
                 TaskManager.restoreTasks(saved)
             }
         }
-
         // 恢复完任务后再清理孤儿断点文件（此时才知道哪些临时文件还有对应任务）
         try { TaskManager.purgeOrphanTempFiles() } catch (_: Exception) {}
 
