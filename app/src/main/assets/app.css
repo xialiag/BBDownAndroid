@@ -127,6 +127,9 @@ svg{display:block}
 .tabs .sn-title{display:flex;align-items:center;padding:0 8px;height:35px;font-size:12px;
   font-weight:500;color:var(--fg-bright);background:var(--bg);flex:1 1 auto;white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis;min-width:0}
+/* 已选计数数字：强调色 + 等宽，让数量变化一目了然 */
+.sn-count-num{color:var(--accent);font-weight:700;font-variant-numeric:tabular-nums;
+  font-size:13px;padding:0 1px;min-width:12px;display:inline-block;text-align:center}
 /* tabs 栏中的管理操作按钮组 */
 .tabs .sn-actions{display:flex;align-items:center;gap:4px;padding:0 6px;height:35px;flex:0 0 auto}
 .tabs .sn-btn{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:500;color:var(--fg-dim);
@@ -153,6 +156,7 @@ svg{display:block}
 .sn-btn-icon.sn-btn-icon-danger{color:var(--error);border-color:var(--error)}
 .sn-btn-icon.sn-btn-icon-danger:hover{background:var(--danger-bg)}
 .sn-btn-icon.disabled{opacity:.35;pointer-events:none}
+.sn-btn-icon.is-on{color:var(--accent);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
 
 #content{flex:1 1 auto;display:flex;min-height:0;position:relative}
 
@@ -393,8 +397,39 @@ input::placeholder,textarea::placeholder{color:var(--fg-dim);opacity:.6}
 .btn-danger:active{filter:brightness(.92);transform:scale(.95)}
 .btn-row{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap}
 /* 列表分页条（UP投稿/收藏夹共用）：居中排列，左右按钮+页码信息 */
-.fav-pagination{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:14px;flex-wrap:wrap}
-.page-info{font-size:12px;color:var(--fg-dim)}
+.fav-pagination{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:18px;flex-wrap:wrap}
+.page-info{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--fg-dim);
+  font-variant-numeric:tabular-nums;min-width:64px;justify-content:center;letter-spacing:.2px}
+/* 分页按钮：描边胶囊，悬浮/按下有反馈，禁用置灰 */
+.pg-btn{display:inline-flex;align-items:center;gap:3px;height:32px;padding:0 12px;border-radius:16px;
+  font-size:12.5px;font-weight:500;color:var(--fg);background:var(--bg-input);
+  border:1px solid var(--border-light);cursor:pointer;white-space:nowrap;
+  transition:border-color var(--dur-fast) var(--ease-out),color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out),transform var(--dur-fast) var(--ease-out)}
+.pg-btn:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+.pg-btn:active:not(:disabled){transform:scale(.94);background:var(--bg-hover)}
+.pg-btn:disabled{opacity:.4;pointer-events:none}
+.pg-btn svg{flex:0 0 auto;opacity:.8}
+.pg-btn.pg-next{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 40%,var(--border-light))}
+.pg-btn.pg-next:hover:not(:disabled){background:var(--accent);color:#fff;border-color:var(--accent)}
+/* 翻页加载中的小转圈（复用 spinIcon 关键帧） */
+.pg-spin{width:12px;height:12px;border-radius:50%;display:inline-block;
+  border:2px solid var(--border-light);border-top-color:var(--accent);
+  animation:pgspin .7s linear infinite}
+@keyframes pgspin{to{transform:rotate(360deg)}}
+/* 列表翻页加载中：整体轻微压暗，提示正在切换 */
+.vc-list.is-loading{opacity:.5;pointer-events:none;transition:opacity var(--dur-fast) var(--ease-out)}
+
+/* UP投稿页加载失败提示条（可见、可重试，不静默回滚） */
+.upper-err-banner{display:flex;align-items:center;gap:10px;padding:9px 12px;margin:0 0 12px;
+  background:var(--danger-bg);border:1px solid color-mix(in srgb,var(--error) 35%,transparent);
+  border-radius:10px;animation:viewIn var(--dur-normal) var(--ease-out)}
+.upper-err-banner .ueb-text{flex:1 1 auto;min-width:0;font-size:12px;line-height:1.4;color:var(--error);
+  word-break:break-word}
+.upper-err-banner .ueb-retry{flex:0 0 auto;height:28px;padding:0 12px;border-radius:14px;font-size:12px;font-weight:500;
+  color:#fff;background:var(--accent);border:none;cursor:pointer;
+  transition:transform var(--dur-fast) var(--ease-out),filter var(--dur-fast) var(--ease-out)}
+.upper-err-banner .ueb-retry:active{transform:scale(.93);filter:brightness(.95)}
 .btn-block{width:100%}
 
 .detail-cover{width:100%;max-height:200px;object-fit:contain;border-radius:8px;background:var(--card-bg);margin-bottom:14px}

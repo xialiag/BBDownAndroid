@@ -474,6 +474,7 @@ const state = {
   _upperVideos: null,
   _upperPage: 1,
   _upperTotal: 0,
+  _upperLoading: false,     // 投稿页翻页/首屏加载中（禁用分页防止连点重复请求）
   _upperReturnView: '',  // 进入UP投稿视频时的来源视图，退出时返回该视图
   _upperView: 'list', // 'list' or 'detail'
   _upperSelMode: false,    // UP投稿页批量选择模式（长按进入）
@@ -1945,6 +1946,7 @@ function openUpperSpace(mid, uname, face, officialType, vipType, vipStatus){
   state._upperVideos = null;
   state._upperPage = 1;
   state._upperTotal = 0;
+  state._upperLoading = false;
   state._upperLoadError = null;
   // 切换到搜索视图（投稿视频列表在 renderSearch 中渲染）
   // 不能直接设 innerHTML，否则 loadUpperVideos→renderEditor 会因 currentView 仍是 account 而回退
@@ -1971,6 +1973,7 @@ function exitUpperSpace(){
   state._upperVipStatus = 0;
   state._upperPage = 1;
   state._upperTotal = 0;
+  state._upperLoading = false;
   state._upperLoadError = null;
   state._upperSelMode = false;
   state._upperSelected = new Set();
@@ -1984,18 +1987,21 @@ function exitUpperSpace(){
 }
 
 async function loadUpperVideos(page){
+  if(state._upperLoading) return;          // 防连点：加载中忽略重复翻页请求
   const prevPage = state._upperPage || 1;
   const prevVideos = state._upperVideos;
   const prevTotal = state._upperTotal || 0;
+  state._upperLoading = true;
   state._upperPage = page;
+  state._upperLoadError = null;
+  renderEditor();                          // 立即渲染加载态（按钮置灰 + 列表顶部提示）
   try{
     const result = await callBridge('getUpperVideos', state._upperMid, page);
     state._upperVideos = result.items || [];
     state._upperTotal = result.total || 0;
     state._upperLoadError = null;
-    renderEditor();
   }catch(e){
-    // 失败时回滚到上一页数据（翻页失败不清空列表），并记录错误供渲染错误态+重试
+    // 失败时保留当前页数据（翻页失败不清空列表），并记录错误供渲染错误态+重试
     if(page > 1 && prevVideos && prevVideos.length){
       state._upperPage = prevPage;
       state._upperVideos = prevVideos;
@@ -2005,9 +2011,11 @@ async function loadUpperVideos(page){
       state._upperTotal = 0;
     }
     state._upperLoadError = String(e);
-    renderEditor();
     toast('加载投稿视频失败：'+e,'err');
     if(isLoginErr(e)) loginExpiredTip();
+  }finally{
+    state._upperLoading = false;
+    renderEditor();
   }
 }
 
@@ -2016,30 +2024,36 @@ function renderUpperVideoList(eb){
   const total = state._upperTotal || 0;
   const page = state._upperPage;
   const pageSize = 30;
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const loading = !!state._upperLoading;
+  const loadError = state._upperLoadError || '';
+  // 页数：total 可靠时按 total 计算；total 为 0/异常时用「本页是否满 pageSize」推断是否还有下一页
+  const byTotal = total > 0 ? Math.ceil(total / pageSize) : 0;
+  const totalPages = byTotal > 0 ? Math.max(1, byTotal) : (videos.length >= pageSize ? page + 1 : page);
+  const hasNext = byTotal > 0 ? (page < totalPages) : (videos.length >= pageSize);
   const selMode = !!state._upperSelMode;
   const selSet = state._upperSelected || new Set();
 
   const upperNameHtml = renderUpperName(state._upperName, state._upperVipType, state._upperVipStatus, '');
+  // 顶部导航：多选模式下渲染管理工具条到 #tabs 栏，否则显示普通返回栏
+  if(selMode) renderUpperSelTabsBar();
+  else subHeader(upperNameHtml+'的投稿', "exitUpperSpace()", true);
+
+  const countLabel = total > 0 ? total + ' 个投稿' : (videos.length >= pageSize ? '已加载 ' + videos.length + ' 个' : videos.length + ' 个投稿');
+  const leadText = selMode
+    ? `${countLabel} · 点击卡片勾选，可跨页选择`
+    : `${countLabel} · 长按视频可批量选择`;
+  // 翻页/首屏失败时的可见错误条（不会静默吞掉，附重试）
+  const errBanner = loadError
+    ? `<div class="upper-err-banner"><span class="ueb-text">加载失败：${esc(loadError)}</span><button class="ueb-retry" onclick="loadUpperVideos(${page})">重试</button></div>`
+    : '';
+
   eb.innerHTML = `<div class="view">
-    ${subHeader(upperNameHtml+'的投稿', "exitUpperSpace()", true)}
-    ${selMode ? `
-      <div class="compact-row" style="margin-bottom:10px">
-        <span id="upperSelCount" style="font-size:12px;color:var(--fg-dim)">已选 ${selSet.size} 个</span>
-        <span style="flex:1"></span>
-        <button class="btn btn-sec" style="font-size:11px;padding:5px 10px" onclick="toggleAllUpperChecks(true)">全选本页</button>
-        <button class="btn btn-sec" style="font-size:11px;padding:5px 10px" onclick="toggleAllUpperChecks(false)">取消全选</button>
-        <button class="btn btn-primary upper-dl-btn" style="font-size:11px;padding:5px 12px" onclick="downloadSelectedUpperVideos()">下载选中 (${selSet.size})</button>
-        <button class="btn btn-sec" style="font-size:11px;padding:5px 10px" onclick="exitUpperSelectMode()">退出</button>
-      </div>
-      <p class="lead">${total > 0 ? total + ' 个投稿' : videos.length + ' 个投稿'} · 点击卡片勾选，可跨页选择</p>
-    ` : (state._upperLoadError && videos.length===0
-      ? `<p class="lead">投稿视频</p>`
-      : `<p class="lead">${total > 0 ? total + ' 个投稿' : videos.length + ' 个投稿'} · 长按视频可批量选择</p>`)}
-    ${videos.length === 0 ? (state._upperLoadError
-      ? `<div class="empty-state" style="color:var(--error)">加载失败：${esc(state._upperLoadError)}<br><button class="btn btn-sec" style="margin-top:10px" onclick="loadUpperVideos(${page})">重试</button></div>`
-      : '<div class="empty-state">该UP主暂无投稿视频</div>') :
-      `<div class="vc-list">
+    <p class="lead">${leadText}</p>
+    ${errBanner}
+    ${videos.length === 0 ? (loading
+      ? `<div class="loading-pulse">${spinIcon()} 正在加载投稿视频…</div>`
+      : (loadError ? '' : '<div class="empty-state">该UP主暂无投稿视频</div>')) :
+      `<div class="vc-list${loading ? ' is-loading' : ''}">
         ${videos.map(v=>{
           // 合并UP主信息（投稿视频列表中所有视频属于同一UP主）
           const v2 = Object.assign({}, v, {
@@ -2058,16 +2072,54 @@ function renderUpperVideoList(eb){
         }).join('')}
       </div>`
     }
-    ${totalPages > 1 ? `
+    ${(videos.length > 0 && (page > 1 || hasNext)) ? `
       <div class="fav-pagination">
-        ${page > 1 ? `<button class="btn btn-sec" onclick="loadUpperVideos(${page-1})">上一页</button>` : ''}
-        <span class="page-info">第 ${page} / ${totalPages} 页</span>
-        ${page < totalPages ? `<button class="btn btn-sec" onclick="loadUpperVideos(${page+1})">下一页</button>` : ''}
+        <button class="pg-btn" ${page > 1 && !loading ? `onclick="loadUpperVideos(${page-1})"` : 'disabled'} aria-label="上一页">${pgArrow(false)} 上一页</button>
+        <span class="page-info">${loading ? '<i class="pg-spin"></i>' : ''}第 ${page}${byTotal > 0 ? ' / ' + totalPages : ''} 页</span>
+        <button class="pg-btn pg-next" ${hasNext && !loading ? `onclick="loadUpperVideos(${page+1})"` : 'disabled'} aria-label="下一页">下一页 ${pgArrow(true)}</button>
       </div>
     ` : ''}
   </div>`;
   // 非选择模式下绑定长按手势（选择模式下点击卡片即勾选，无需长按）
   if(!selMode) bindUpperLongPress(eb);
+}
+
+/** 分页箭头图标（方向：false=左, true=右） */
+function pgArrow(right){
+  return `<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="${right?'M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z':'M15.41 7.41 10.83 12l4.58 4.59L14 18l-6-6 6-6z'}"/></svg>`;
+}
+
+/** 多选模式顶部管理工具条：渲染进 #tabs 栏（与任务管理模式风格统一） */
+function renderUpperSelTabsBar(){
+  const bar = document.getElementById('tabs');
+  if(!bar) return;
+  const selSet = state._upperSelected || new Set();
+  const selCount = selSet.size;
+  const pageVideos = state._upperVideos || [];
+  const allChecked = pageVideos.length > 0 && pageVideos.every(v=>selSet.has(v.bvid));
+  bar.innerHTML = `<button class="sn-back" onclick="exitUpperSelectMode()" title="退出多选">
+      <svg viewBox="0 0 24 24" width="14" height="14"><path fill="currentColor" d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20z"/></svg>
+    </button>
+    <span class="sn-title">已选 <span id="upperSelCount" class="sn-count-num">${selCount}</span> 个</span>
+    <div class="sn-actions">
+      <button class="sn-btn-icon ${allChecked?'is-on':''}" onclick="toggleUpperPageAll()" title="${allChecked?'取消全选本页':'全选本页'}">
+        <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="${allChecked?'M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-9 14-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z':'M19 5v14H5V5h14m0-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z'}"/></svg>
+      </button>
+      <button class="sn-btn-icon sn-btn-icon-primary ${selCount>0?'':'disabled'}" onclick="downloadSelectedUpperVideos()" title="下载选中 (${selCount})">
+        <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M11 3h2v9.6l3.3-3.3 1.4 1.4L12 16l-5.7-5.3 1.4-1.4L11 12.6z"/><rect x="5" y="18" width="14" height="2.4" rx="1.2" fill="currentColor"/></svg>
+      </button>
+    </div>`;
+  _subnavKey = '__uppersel__' + selCount + '|' + (allChecked ? 1 : 0);
+}
+
+/** 全选/取消全选当前页（跨页选择需在各页分别全选，Set 全局保留） */
+function toggleUpperPageAll(){
+  const selSet = state._upperSelected || new Set();
+  const pageVideos = state._upperVideos || [];
+  const allChecked = pageVideos.length > 0 && pageVideos.every(v=>selSet.has(v.bvid));
+  state._upperSelected = selSet;
+  pageVideos.forEach(v=>{ if(!v.bvid) return; if(allChecked) selSet.delete(v.bvid); else selSet.add(v.bvid); });
+  renderEditor();
 }
 
 /* ===== UP投稿页长按批量选择 ===== */
@@ -2098,28 +2150,27 @@ function toggleUpperSelect(cb){
   updateUpperSelCount();
 }
 
-/** 全选/取消全选当前页（跨页选择需在各页分别全选，Set 全局保留） */
-function toggleAllUpperChecks(checked){
-  if(!state._upperSelected) state._upperSelected = new Set();
-  document.querySelectorAll('.upper-check').forEach(c=>{
-    c.checked = checked;
-    vcSyncCheckStyle(c);
-    const bvid = c.dataset.bvid;
-    if(bvid){
-      if(checked) state._upperSelected.add(bvid);
-      else state._upperSelected.delete(bvid);
-    }
-  });
-  updateUpperSelCount();
-}
-
-/** 更新选择计数与下载按钮文案 */
+/** 更新选择计数与下载按钮状态（原地刷新 tabs 栏，不重渲染列表以免滚动跳动） */
 function updateUpperSelCount(){
   const count = state._upperSelected ? state._upperSelected.size : 0;
   const countEl = el('upperSelCount');
-  if(countEl) countEl.textContent = `已选 ${count} 个`;
-  const dlBtn = document.querySelector('.upper-dl-btn');
-  if(dlBtn) dlBtn.textContent = `下载选中 (${count})`;
+  if(countEl) countEl.textContent = count;
+  const pageVideos = state._upperVideos || [];
+  const allChecked = pageVideos.length > 0 && pageVideos.every(v=>v.bvid && state._upperSelected.has(v.bvid));
+  const dlBtn = document.querySelector('.sn-actions .sn-btn-icon-primary');
+  if(dlBtn){
+    dlBtn.classList.toggle('disabled', count === 0);
+    dlBtn.title = `下载选中 (${count})`;
+  }
+  const allBtn = document.querySelector('.sn-actions .sn-btn-icon:not(.sn-btn-icon-primary):not(.sn-btn-icon-danger)');
+  if(allBtn){
+    allBtn.classList.toggle('is-on', allChecked);
+    allBtn.title = allChecked ? '取消全选本页' : '全选本页';
+    const p = allBtn.querySelector('path');
+    if(p) p.setAttribute('d', allChecked
+      ? 'M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-9 14-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z'
+      : 'M19 5v14H5V5h14m0-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z');
+  }
 }
 
 /** 绑定长按手势：按住 500ms 进入批量选择模式（手指移动超阈值则取消） */
@@ -3171,10 +3222,12 @@ function renderFavListView(){
     <div class="vc-list">
       ${items.map((v,i)=>videoCardHTML(v, {index:i+1, showUpper:true, checkboxData:{bvid:v.bvid, checked:false, onchange:'updateFavSelCount()', extraClass:'fv-check'}})).join('')}
     </div>
-    <div class="btn-row" style="margin-top:14px">
-      ${state._favPage > 1 ? `<button class="btn btn-sec" onclick="loadFavList(${state._favPage-1})">上一页</button>` : ''}
-      ${state._favPage < totalPages ? `<button class="btn btn-sec" onclick="loadFavList(${state._favPage+1})">下一页</button>` : ''}
-    </div>
+    ${totalPages > 1 ? `
+    <div class="fav-pagination">
+      <button class="pg-btn" ${state._favPage > 1 ? `onclick="loadFavList(${state._favPage-1})"` : 'disabled'} aria-label="上一页">${pgArrow(false)} 上一页</button>
+      <span class="page-info">第 ${state._favPage} / ${totalPages} 页</span>
+      <button class="pg-btn pg-next" ${state._favPage < totalPages ? `onclick="loadFavList(${state._favPage+1})"` : 'disabled'} aria-label="下一页">下一页 ${pgArrow(true)}</button>
+    </div>` : ''}
   </div>`;
   applyCachedImages(eb);
 }
