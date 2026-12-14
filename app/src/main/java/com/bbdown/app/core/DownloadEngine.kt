@@ -257,7 +257,7 @@ object DownloadEngine {
                             if (!task.skipCover && task.pic.isNotEmpty()) {
                                 try {
                                     val bytes = BilibiliApi.downloadCover(task.pic)
-                                    val coverName = if (totalPages > 1) sanitize("${page.title} P${page.index}") else sanitize(task.title)
+                                    val coverName = "${baseName}.cover"
                                     coverFile = File(workDir, coverName + coverExtension(bytes))
                                     coverFile.writeBytes(bytes)
                                 } catch (_: Exception) {}
@@ -268,6 +268,10 @@ object DownloadEngine {
                             if ((task.downloadMode == "all" || task.downloadMode == "video_only") && !task.skipSubtitle) {
                                 subTracks = downloadSubtitles(task, effectivePage, workDir, baseName, task.skipAi)
                             }
+                            // 暂停/取消必须在启动 FFmpeg 之前拦截：
+                            // 混流是分钟级操作，一旦跑起来点暂停/取消要等到它结束才生效。
+                            if (task.status == DownloadTask.STATUS_CANCELED) { vFile?.delete(); aFile?.delete(); coverFile?.delete(); return }
+                            if (task.status == DownloadTask.STATUS_PAUSED) { coverFile?.delete(); return }
                             // 混流并写入元数据+封面+字幕（参考原版 BBDown 的 MuxAV）
                             checkMemoryBeforeMux()
                             val ok = FFmpegMuxer.muxWithMetadata(
@@ -282,9 +286,20 @@ object DownloadEngine {
                                 // FLAC 音频进 mp4 容器不受支持,转码 AAC(原版同样会遇到但无处理)
                                 transcodeAudioToAac = audio?.codecs == "FLAC"
                             )
+                            // 混流返回 false 有两种原因：①用户暂停/取消（cancelCurrent 杀掉 session）
+                            // ②真正失败。暂停必须保留分片并安静退出，不能当成失败抛异常。
+                            if (task.status == DownloadTask.STATUS_CANCELED) {
+                                vFile.delete(); aFile?.delete(); coverFile?.delete(); return
+                            }
+                            if (task.status == DownloadTask.STATUS_PAUSED) {
+                                // 保留 .vpart/.apart，点「继续」可复用；仅清理临时封面
+                                coverFile?.delete(); return
+                            }
+                            if (!ok) {
+                                throw IllegalStateException("音视频合并失败（已保留临时文件，重试将复用已下载数据）")
+                            }
                             vFile.delete()
                             aFile?.delete()
-                            if (!ok) throw IllegalStateException("音视频合并失败")
                             // all 模式：混流后保留 .srt 字幕文件作为独立输出（用户可能需要外部字幕）
                             // video_only 模式：字幕已嵌入，删除临时文件
                             if (task.downloadMode == "video_only") {
@@ -314,7 +329,7 @@ object DownloadEngine {
                             if (!task.skipCover && task.pic.isNotEmpty()) {
                                 try {
                                     val bytes = BilibiliApi.downloadCover(task.pic)
-                                    val coverName = if (totalPages > 1) sanitize("${page.title} P${page.index}") else sanitize(task.title)
+                                    val coverName = "${baseName}.cover"
                                     coverFile = File(workDir, coverName + coverExtension(bytes))
                                     coverFile.writeBytes(bytes)
                                 } catch (_: Exception) {}
@@ -327,6 +342,9 @@ object DownloadEngine {
                             }
                             val metaTitle = if (totalPages > 1) page.title else task.title
                             val metaAlbum = if (totalPages > 1) task.title else ""
+                            // 同混流：FFmpeg 注入前先拦截暂停/取消
+                            if (task.status == DownloadTask.STATUS_CANCELED) { vFile?.delete(); coverFile?.delete(); return }
+                            if (task.status == DownloadTask.STATUS_PAUSED) { coverFile?.delete(); return }
                             // 对视频文件注入元数据+字幕
                             var videoMetaInjected = false
                             if (vFile != null && vFile.exists() && vFile.name.endsWith(".mp4")) {

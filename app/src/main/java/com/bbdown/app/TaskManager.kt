@@ -14,6 +14,7 @@ import com.bbdown.app.core.Logger
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.ThreadFactory
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -31,21 +32,103 @@ object TaskManager {
     // 全局递增序列号：确保批量下载按添加顺序执行，不因 createTime 精度不足而乱序
     private val seqCounter = AtomicLong(0)
     @Volatile var outputDir: File = File("/sdcard/Download/BBDown")
+    /** 并行任务数（同时下载的文件数），由设置页「线程数」控制 */
     @Volatile var threads: Int = 8
+    /** 单文件分片并发数：与并行任务数解耦。
+     *  原来 threads 同时充当两者，8 个任务 × 8 分片 = 64 条并发连接，
+     *  对 B 站 CDN 是重风控来源，也显著抬高内存与耗电。
+     *  分片固定 4，总并发 ≈ 并行任务数 × 4，可控且仍能跑满带宽。 */
+    val segmentThreads: Int get() = 4
     @Volatile var interTaskDelay: Int = 0  // 已禁用：任务间延迟（原防API风控，现已移除限制）
-    // 并行下载线程池：同时下载的文件数=threads（受内存压力动态调整）
-    private val executor = Executors.newFixedThreadPool(threads.coerceIn(1, 16), object : ThreadFactory {
-        override fun newThread(r: Runnable): Thread {
-            val t = Thread(r, "BBDown-DownloadWorker")
-            t.isDaemon = false
-            // 捕获工作线程未处理异常，写入崩溃日志，避免静默退出
-            t.uncaughtExceptionHandler = Thread.UncaughtExceptionHandler { _, e ->
-                Logger.e("TaskManager", "下载工作线程未捕获异常", e)
-                try { TaskStore.save() } catch (_: Exception) {}
+    // 并行下载线程池：核心线程 2 + 最大 16，allowCoreThreadTimeOut 回收空闲线程。
+    // 关键修正：原来是 newFixedThreadPool(threads) 一次性固定，用户在设置页把线程数从 8 改成
+    // 16/4 后线程池根本不变（改设置等于没改）。现在池容量是动态的，改设置立即生效。
+    private val executor = java.util.concurrent.ThreadPoolExecutor(
+        2, 16, 30L, TimeUnit.SECONDS,
+        java.util.concurrent.LinkedBlockingQueue<Runnable>(),
+        object : ThreadFactory {
+            override fun newThread(r: Runnable): Thread {
+                val t = Thread(r, "BBDown-DownloadWorker")
+                t.isDaemon = false
+                // 捕获工作线程未处理异常，写入崩溃日志，避免静默退出
+                t.uncaughtExceptionHandler = Thread.UncaughtExceptionHandler { _, e ->
+                    Logger.e("TaskManager", "下载工作线程未捕获异常", e)
+                    try { TaskStore.save() } catch (_: Exception) {}
+                }
+                return t
             }
-            return t
         }
-    })
+    ).apply { allowCoreThreadTimeOut(true) }
+    /** 正在执行的任务数：用于日志与 UI */
+    private val runningTasks = AtomicInteger(0)
+    /** 并行下载闸门：在「提交前」排队，绝不在工作线程内阻塞等待。
+     *  曾把 wait 放进工作线程，导致等待者占满线程池、resume 路径绕过闸门、
+     *  并发可短暂翻倍（正是本次降并发想避免的 OOM 场景）。 */
+    private val slotGate = PendingGate()
+
+    /** 提交一个下载作业：线性闸门保证同时下载数 ≤ getEffectiveThreads()（动态）。
+     *  提交端排队，不占用线程池线程。 */
+    private fun submitDownload(block: () -> Unit) {
+        slotGate.submit({ getEffectiveThreads() }, {
+            executor.execute {
+                runningTasks.incrementAndGet()
+                try { block() } finally {
+                    runningTasks.decrementAndGet()
+                    slotGate.release()
+                }
+            }
+        })
+    }
+    /** 名额闸门：满足「正在跑 < limit」才交给线程池，否则挂起；release 时尝试放行下一个。 */
+    private class PendingGate {
+        private val lock = Object()
+        private val queue = ArrayDeque<Pair<() -> Int, () -> Unit>>()
+        private var running = 0
+
+        fun submit(limit: () -> Int, action: () -> Unit) {
+            synchronized(lock) {
+                val lim = limit()
+                if (running >= lim.coerceAtLeast(1)) {
+                    // 有明确日志，避免用户看到"任务排队但从不开始"却无从排查
+                    Logger.i("TaskManager", "并行任务已满($running/$lim)，排队等待：队列 ${queue.size + 1}")
+                }
+                queue.addLast(limit to action)
+                drainLocked()
+            }
+        }
+
+        fun release() {
+            synchronized(lock) {
+                if (running > 0) running--
+                drainLocked()
+            }
+        }
+
+        /** 线程数变化时也调用：让更宽松的 limit 立即生效 */
+        fun poke() = synchronized(lock) { drainLocked() }
+
+        private fun drainLocked() {
+            while (queue.isNotEmpty()) {
+                val head = queue.first()
+                val limit = head.first().coerceAtLeast(1)
+                if (running >= limit) break
+                queue.removeFirst()
+                running++
+                try {
+                    head.second()
+                } catch (e: Throwable) {
+                    // 派发失败必须回滚名额，否则闸门永久少一个槽
+                    running--
+                    Logger.e("TaskManager", "派发下载作业失败，名额已回滚", e)
+                }
+            }
+        }
+    }
+
+    /** 线程数设置变化时调用：唤醒等待中的任务重新评估闸门 */
+    fun onThreadsChanged() {
+        slotGate.poke()
+    }
 
     private var appContext: Context? = null
     private val pendingCount = AtomicInteger(0)
@@ -195,17 +278,17 @@ object TaskManager {
         try { appContext?.let { DownloadService.start(it) } } catch (_: Exception) {}
         // 保存任务列表
         try { TaskStore.save() } catch (_: Exception) {}
-        executor.execute {
-            // 单任务异常隔离：任何异常都不会传播到工作线程导致线程池终止
+        // 走统一闸门：同时下载数 ≤ 线程数（动态），提交端排队不占线程池
+        submitDownload {
             try {
                 // 执行前再次检查任务是否已被取消或暂停（可能在排队期间被删除/暂停）
                 if (task.status == DownloadTask.STATUS_CANCELED) {
                     Logger.i("TaskManager", "任务已取消，跳过执行: ${task.title}")
-                    return@execute
+                    return@submitDownload
                 }
                 if (task.status == DownloadTask.STATUS_PAUSED) {
                     Logger.i("TaskManager", "任务已暂停，跳过执行: ${task.title}")
-                    return@execute
+                    return@submitDownload
                 }
                 Logger.i("TaskManager", "开始执行任务[seq=${task.seq}](thread=${Thread.currentThread().name}): ${task.title}")
                 // 内存压力检测：综合系统内存+JVM堆+onTrimMemory 三层信号
@@ -213,7 +296,9 @@ object TaskManager {
                 if (effectiveThreads != threads) {
                     Logger.w("TaskManager", "内存压力：线程 ${threads}→${effectiveThreads} | ${getMemoryStatus()}")
                 }
-                DownloadEngine.execute(task, outputDir, effectiveThreads)
+                // 分片并发与并行任务数解耦：单文件固定 segmentThreads 片，
+                // 总连接数 ≈ 并行任务数 × 4，避免 8×8=64 条并发拖垮 CDN 并抬高内存
+                DownloadEngine.execute(task, outputDir, segmentThreads.coerceAtMost(effectiveThreads))
             } catch (e: OutOfMemoryError) {
                 Logger.e("TaskManager", "OOM(内存不足)导致任务失败: ${task.title}", e)
                 // OOM 后先 GC + 申请堆增长，争取更多内存
@@ -303,8 +388,20 @@ object TaskManager {
             }
         } else threads
         maxThreads = maxThreads.coerceAtMost(trimLimit)
-        return maxThreads.coerceAtLeast(1) // 至少保证 1 线程
+        val result = maxThreads.coerceAtLeast(1)
+        // 压力解除后必须唤醒闸门里排队等待的任务：否则内存恢复、limit 变大，
+        // 但只有 release()/改设置才会重新 drain，用户会看到「有任务但永远不开始」。
+        if (result > lastGateLimit) {
+            lastGateLimit = result
+            slotGate.poke()
+        } else if (result < lastGateLimit) {
+            lastGateLimit = result
+        }
+        return result
     }
+
+    /** 上次生效的闸门上限：用于检测「限制放宽」时主动唤醒排队任务 */
+    @Volatile private var lastGateLimit: Int = 1
 
     /** 获取当前内存状态摘要（供日志和调试用） */
     fun getMemoryStatus(): String {
@@ -356,12 +453,12 @@ object TaskManager {
         pendingCount.incrementAndGet()
         try { appContext?.let { DownloadService.start(it) } } catch (_: Exception) {}
         try { TaskStore.save() } catch (_: Exception) {}
-        executor.execute {
+        submitDownload {
             try {
                 // 恢复前检查任务是否已被取消（可能在排队期间被删除）
                 if (task.status == DownloadTask.STATUS_CANCELED) {
                     Logger.i("TaskManager", "恢复任务已取消，跳过执行: ${task.title}")
-                    return@execute
+                    return@submitDownload
                 }
                 Logger.i("TaskManager", "恢复暂停任务(thread=${Thread.currentThread().name}): ${task.title}")
                 val effectiveThreads = getEffectiveThreads()
@@ -508,20 +605,27 @@ object TaskManager {
                 t.status = DownloadTask.STATUS_PENDING
                 t.errorMsg = "应用重启，等待续传"
                 resumeCount++
+            } else if (t.status == DownloadTask.STATUS_PAUSED) {
+                // 暂停是用户的明确意图，重启后保持暂停。不要覆盖已有 errorMsg
+                // （它可能是上次失败的真实原因），只在为空时补一句可操作提示。
+                if (t.errorMsg.isNullOrBlank()) {
+                    t.errorMsg = "已暂停，点「继续」可续传"
+                }
             }
             tasks[t.taskId] = t
         }
         Logger.i("TaskManager", "已恢复 ${saved.size} 个任务，其中 $resumeCount 个待续传")
 
-        // 自动续传被中断的任务：按 seq 排序，保持原始下载顺序
+        // 自动续传被中断的任务：按 seq 排序，保持原始下载顺序。
+        // 必须直接在当前线程逐个 resumeTask（submitDownload 自身已做提交端排队），
+        // 不能再包一层 executor.execute —— 那会在下载 worker 内再提交任务，
+        // 既占掉一个真实下载线程，又让闸门在重入 drain 时把名额一次性派发完。
         if (resumeCount > 0) {
             val toResume = saved.filter { it.status == DownloadTask.STATUS_PENDING }
                 .sortedBy { it.seq }
-            executor.execute {
-                for (t in toResume) {
-                    Logger.i("TaskManager", "自动续传任务: ${t.title}")
-                    resumeTask(t)
-                }
+            for (t in toResume) {
+                Logger.i("TaskManager", "自动续传任务: ${t.title}")
+                resumeTask(t)
             }
         }
     }
@@ -538,12 +642,12 @@ object TaskManager {
         pendingCount.incrementAndGet()
         try { appContext?.let { DownloadService.start(it) } } catch (_: Exception) {}
         try { TaskStore.save() } catch (_: Exception) {}
-        executor.execute {
+        submitDownload {
             try {
                 // 续传前检查任务是否已被取消（可能在排队期间被删除）
                 if (task.status == DownloadTask.STATUS_CANCELED) {
                     Logger.i("TaskManager", "续传任务已取消，跳过执行: ${task.title}")
-                    return@execute
+                    return@submitDownload
                 }
                 Logger.i("TaskManager", "开始执行续传任务[seq=${task.seq}](thread=${Thread.currentThread().name}): ${task.title}")
                 val effectiveThreads = getEffectiveThreads()

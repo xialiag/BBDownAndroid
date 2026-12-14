@@ -79,11 +79,30 @@ object DebugServer {
     private fun handle(sock: java.net.Socket) {
         try {
             sock.soTimeout = 30_000
-            val line = sock.getInputStream().bufferedReader(Charsets.UTF_8).readLine() ?: return
+            val reader = sock.getInputStream().bufferedReader(Charsets.UTF_8)
+            val line = reader.readLine() ?: return
             val parts = line.split(" ")
             val path = parts.getOrNull(1) ?: "/"
             val query = path.substringAfter('?', "")
             val route = path.substringBefore('?')
+
+            // Host 白名单 + 对端地址校验：Host 头可被伪造（`curl -H "Host: 127.0.0.1"`），
+            // 真正可靠的门禁是对端 socket 地址。两者取「或」：本机回环或本机局域网 IP 才放行。
+            var host = ""
+            while (true) {
+                val h = reader.readLine() ?: break
+                if (h.isEmpty()) break
+                if (h.startsWith("Host:", ignoreCase = true)) { host = h.substringAfter(':').trim(); break }
+            }
+            val peer = sock.inetAddress
+            // 本机回环访问（adb forward / 应用内自检）直接放行
+            val loopback = peer != null && peer.isLoopbackAddress
+            // 局域网访问：要求 Host 头确实指向本机（防 DNS rebinding / 伪造 Host 的跨站请求）
+            val hostOk = isAllowedHost(host)
+            if (!loopback && !hostOk) {
+                respond(sock, "forbidden: host not allowed (${host.ifEmpty { "-" }})", "text/plain", 403)
+                return
+            }
 
             when {
                 route == "/json" -> respond(sock, statusJson(), "application/json")
@@ -97,10 +116,18 @@ object DebugServer {
         }
     }
 
-    private fun respond(sock: java.net.Socket, body: String, ct: String) {
+    /** 仅允许本机回环与手机自身局域网 IP 访问调试面板 */
+    private fun isAllowedHost(rawHost: String): Boolean {
+        if (rawHost.isEmpty()) return false
+        val h = rawHost.substringBefore(':').lowercase()
+        if (h == "127.0.0.1" || h == "localhost" || h == "::1") return true
+        return h == lanIp()
+    }
+
+    private fun respond(sock: java.net.Socket, body: String, ct: String, code: Int = 200) {
         val bytes = body.toByteArray(Charsets.UTF_8)
         sock.getOutputStream().use { out ->
-            out.write(("HTTP/1.1 200 OK\r\nContent-Type: $ct; charset=utf-8\r\n" +
+            out.write(("HTTP/1.1 $code ${if (code == 200) "OK" else "Forbidden"}\r\nContent-Type: $ct; charset=utf-8\r\n" +
                 "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n").toByteArray(Charsets.UTF_8))
             out.write(bytes)
         }

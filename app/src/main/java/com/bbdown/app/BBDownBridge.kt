@@ -3,6 +3,8 @@ package com.bbdown.app
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Environment
@@ -35,7 +37,14 @@ import java.util.concurrent.TimeUnit
  * 包含扫码登录、批量下载、调试日志支持。
  */
 class BBDownBridge(private val context: Context, private val webView: WebView) {
-    private val executor = Executors.newCachedThreadPool()
+    // 有界线程池：cachedThreadPool 在并发桥接调用（尤其图片）时会无上限建线程，
+    // 每个线程各自持有大数组/字符串，是 512MB 堆被瞬间打爆的帮凶。8 线程足够。
+    private val executor = java.util.concurrent.ThreadPoolExecutor(
+        2, 8, 30L, TimeUnit.SECONDS,
+        java.util.concurrent.LinkedBlockingQueue<Runnable>(256),
+        java.util.concurrent.ThreadFactory { r -> Thread(r, "bbdown-bridge").apply { isDaemon = true } },
+        java.util.concurrent.ThreadPoolExecutor.CallerRunsPolicy()
+    )
     private val prefs = context.getSharedPreferences("bbdown_settings", Context.MODE_PRIVATE)
     // getTasks 轮询节流时间戳：进度变化无需每秒写盘/检查服务，状态变更路径已自行保存
     private var lastTaskSaveTime = 0L
@@ -516,22 +525,76 @@ class BBDownBridge(private val context: Context, private val webView: WebView) {
 
     // ==================== 图片缓存（封面/头像） ====================
 
+    /** 图片下载专用线程池：固定 3 线程。
+     *  曾用 executor(cachedThreadPool) 并发下载 + base64 编码，打开关注列表/收藏夹时
+     *  几十张原图同时 encodeToString + JSONObject.toString，瞬间打爆 512MB 堆（OOM 崩溃）。
+     *  限制并发是根治手段：同一时刻最多 3 张图在内存里。 */
+    private val imageExecutor = Executors.newFixedThreadPool(3)
+
+    /** 封面缩略图最大边长（px）。列表卡片显示宽度约 160-200dp，dpr2 下 400px 足够。 */
+    private val IMG_MAX_EDGE = 480
+    /** 单张图返回给前端的最大字节数：超过则降采样重编码。 */
+    private val IMG_MAX_BYTES = 256 * 1024
+
+    /**
+     * 给 B 站图片 URL 追加缩略图参数，避免下载原图（原图动辄 1-3MB）。
+     * hdslb 的图片服务支持 @<宽>w_<高>h_<裁切>.webp 后缀。
+     */
+    private fun thumbnailUrl(url: String): String {
+        // 已带 @ 参数或非 B 站图床则原样返回
+        if (url.contains("@")) return url
+        if (!url.contains("hdslb.com") && !url.contains("biliimg.com")) return url
+        return "$url@${IMG_MAX_EDGE}w_${IMG_MAX_EDGE}h_1c.webp"
+    }
+
+    /** 将超大图片降采样为 JPEG，控制回传字节数（失败则返回原字节）。 */
+    private fun shrinkImage(bytes: ByteArray): Pair<ByteArray, String> {
+        if (bytes.size <= IMG_MAX_BYTES) return bytes to detectImageType(bytes, "")
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            val longer = maxOf(bounds.outWidth, bounds.outHeight)
+            if (longer <= 0) return bytes to detectImageType(bytes, "")
+            var sample = 1
+            while (longer / sample > IMG_MAX_EDGE) sample *= 2
+            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+            val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+                ?: return bytes to detectImageType(bytes, "")
+            val out = java.io.ByteArrayOutputStream()
+            bmp.compress(Bitmap.CompressFormat.JPEG, 82, out)
+            bmp.recycle()
+            val shrunk = out.toByteArray()
+            // 极端情况下重编码反而更大：取较小者
+            if (shrunk.size < bytes.size) shrunk to "image/jpeg"
+            else bytes to detectImageType(bytes, "")
+        } catch (e: Throwable) {
+            Logger.w("Bridge", "图片降采样失败，回退原图: ${e.message}")
+            bytes to detectImageType(bytes, "")
+        }
+    }
+
     /** 通过原生 HTTP 下载图片，返回 base64 编码数据（避免 WebView CORS 限制） → {data, type} */
     @JavascriptInterface
     fun fetchImage(reqId: Int, url: String) {
-        executor.execute {
+        // 关键：走专用限并发线程池，绝不能落回 cachedThreadPool
+        imageExecutor.execute {
             try {
                 // 磁盘缓存命中则跳过网络（冷启动时整屏封面/头像不再重复下载）
+                // 缓存键用原始 URL（前端只认它），但下载的是缩略图 URL，二者解耦：
+                // 同一封面无论请求几次都命中同一份缩略图，命中率稳定。
                 val diskHit = ImageDiskCache.get(url)
-                val bytes = diskHit ?: Http.getBytes(url, referer = "https://www.bilibili.com/")
+                val bytes = diskHit ?: Http.getBytes(thumbnailUrl(url), referer = "https://www.bilibili.com/")
                     .also { ImageDiskCache.put(url, it) }
-                val base64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-                val type = detectImageType(bytes, url)
+                val (finalBytes, type) = shrinkImage(bytes)
+                val base64 = android.util.Base64.encodeToString(finalBytes, android.util.Base64.NO_WRAP)
                 val j = JSONObject()
                 j.put("data", base64)
                 j.put("type", type)
                 j.put("cached", diskHit != null)
                 ok(reqId, j)
+            } catch (e: OutOfMemoryError) {
+                Logger.e("Bridge", "fetchImage 内存不足，跳过: $url")
+                err(reqId, "图片过大或内存不足")
             } catch (e: Exception) {
                 Logger.w("Bridge", "fetchImage 失败: $url - ${e.message}")
                 err(reqId, "图片下载失败: ${e.message}")
@@ -1728,8 +1791,9 @@ class BBDownBridge(private val context: Context, private val webView: WebView) {
                 var webCacheSize = 0L
                 val cacheDir = context.cacheDir
                 if (cacheDir.exists()) {
+                    val imgDirSeg = "/" + ImageDiskCache.dirName() + "/"
                     cacheDir.walkTopDown().forEach { f ->
-                        if (f.isFile && !f.absolutePath.contains("/${'$'}{ImageDiskCache.dirName()}/")) {
+                        if (f.isFile && !f.absolutePath.contains(imgDirSeg)) {
                             webCacheSize += f.length()
                         }
                     }
@@ -1752,10 +1816,16 @@ class BBDownBridge(private val context: Context, private val webView: WebView) {
                 when (type) {
                     "temp" -> {
                         val outputDir = TaskManager.outputDir
+                        // 跳过「可能属于正在下载任务」的临时文件：
+                        // 不能用 outputFiles 推导（下载中它是空的），改用任务状态 + 目录级保护。
+                        val hasActive = TaskManager.all.any { it.isRunning || it.status == 0 || it.status == 3 }
+                        val recentCutoff = System.currentTimeMillis() - 10 * 60 * 1000L
                         if (outputDir.exists()) {
                             outputDir.walkTopDown().forEach { f ->
                                 if (f.isFile && (f.name.endsWith(".dl") || f.name.endsWith(".vpart") ||
                                         f.name.endsWith(".apart") || f.name.contains(".meta."))) {
+                                    // 有活动任务时，最近 10 分钟写入过的临时文件一律不删（可能正在写）
+                                    if (hasActive && f.lastModified() > recentCutoff) return@forEach
                                     cleared += f.length()
                                     f.delete()
                                 }
@@ -1796,8 +1866,11 @@ class BBDownBridge(private val context: Context, private val webView: WebView) {
                     "webCache" -> {
                         val cacheDir = context.cacheDir
                         if (cacheDir.exists()) {
+                            // 跳过封面/头像缓存目录：它有独立的「图片缓存」清理项，
+                            // 在这里一并删掉会让用户清完 WebView 缓存后冷启动重新整屏下载封面（加重 OOM）。
+                            val imgDirSeg = "/" + ImageDiskCache.dirName() + "/"
                             cacheDir.walkTopDown().forEach { f ->
-                                if (f.isFile) { cleared += f.length(); f.delete() }
+                                if (f.isFile && !f.absolutePath.contains(imgDirSeg)) { cleared += f.length(); f.delete() }
                             }
                         }
                         // 同时让 WebView 清理内存缓存
@@ -1807,12 +1880,15 @@ class BBDownBridge(private val context: Context, private val webView: WebView) {
                         }
                     }
                     "all" -> {
-                        // 临时文件
+                        // 临时文件（与 "temp" 项同口径：有活动任务时跳过最近写入的临时文件）
                         val outputDir = TaskManager.outputDir
+                        val hasActive = TaskManager.all.any { it.isRunning || it.status == 0 || it.status == 3 }
+                        val recentCutoff = System.currentTimeMillis() - 10 * 60 * 1000L
                         if (outputDir.exists()) {
                             outputDir.walkTopDown().forEach { f ->
                                 if (f.isFile && (f.name.endsWith(".dl") || f.name.endsWith(".vpart") ||
                                         f.name.endsWith(".apart") || f.name.contains(".meta."))) {
+                                    if (hasActive && f.lastModified() > recentCutoff) return@forEach
                                     cleared += f.length(); f.delete()
                                 }
                             }
@@ -1827,8 +1903,9 @@ class BBDownBridge(private val context: Context, private val webView: WebView) {
                         // WebView 缓存
                         val cacheDir = context.cacheDir
                         if (cacheDir.exists()) {
+                            val imgDirSeg = "/" + ImageDiskCache.dirName() + "/"
                             cacheDir.walkTopDown().forEach { f ->
-                                if (f.isFile) { cleared += f.length(); f.delete() }
+                                if (f.isFile && !f.absolutePath.contains(imgDirSeg)) { cleared += f.length(); f.delete() }
                             }
                         }
                         webView.post {
@@ -2224,7 +2301,10 @@ class BBDownBridge(private val context: Context, private val webView: WebView) {
                     Logger.i("Bridge", "output_dir 已重定向: $value -> ${normalized.absolutePath}")
                 }
             }
-            "threads" -> TaskManager.threads = value.toIntOrNull() ?: 8
+            "threads" -> {
+                TaskManager.threads = value.toIntOrNull() ?: 8
+                TaskManager.onThreadsChanged()   // 立即唤醒等待中的任务，让新线程数生效
+            }
             "delayPerPage" -> TaskManager.interTaskDelay = 0  // API限速已移除，忽略延迟设置
             "debug_server" -> {
                 // 调试服务器开关：开启即启动 19865 端口 HTTP 服务，关闭即停
@@ -2297,6 +2377,26 @@ class BBDownBridge(private val context: Context, private val webView: WebView) {
         "check_update" -> "true"
         "output_dir" -> defaultOutputDir(context).absolutePath
         else -> ""
+    }
+
+    // ==================== 剪贴板 ====================
+
+    /** 读取剪贴板文本（一键粘贴链接）。Android 10+ 只有前台有焦点时可以读，失败返回空串。 */
+    @JavascriptInterface
+    fun getClipboardText(reqId: Int) {
+        try {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            val clip = cm.primaryClip
+            val text = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).coerceToText(context)?.toString() ?: "" else ""
+            ok(reqId, JSONObject().put("text", text))
+        } catch (e: SecurityException) {
+            // Android 12+ 应用非前台焦点时读剪贴板会抛 SecurityException。
+            // 这不是"失败"而是"系统不允许现在读"，返回空串让前端提示"剪贴板为空/不可读"。
+            Logger.w("Bridge", "读取剪贴板被系统拒绝（应用可能不在前台）")
+            ok(reqId, JSONObject().put("text", ""))
+        } catch (e: Exception) {
+            err(reqId, "读取剪贴板失败: ${e.message}")
+        }
     }
 
     // ==================== 打开B站App ====================

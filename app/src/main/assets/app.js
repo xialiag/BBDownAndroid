@@ -168,6 +168,20 @@ function _touchImgEntry(url){
   }
 }
 
+/** 图片加载并发上限：同一时刻最多 4 张在途。
+ *  曾无限制并发 → 原生侧多个 base64 + JSON 串同时驻留堆，直接 OOM 崩溃。 */
+const _IMG_CONCURRENCY = 4;
+let _imgInflight = 0;
+const _imgQueue = [];
+
+function _pumpImgQueue(){
+  while(_imgInflight < _IMG_CONCURRENCY && _imgQueue.length){
+    const job = _imgQueue.shift();
+    _imgInflight++;
+    job().finally(()=>{ _imgInflight--; _pumpImgQueue(); });
+  }
+}
+
 function cachedImgUrl(url){
   if(!url) return Promise.resolve('');
   const hit = _imgCache.get(url);
@@ -179,53 +193,61 @@ function cachedImgUrl(url){
     if(hit.err){
       // 错误条目超时后允许重试
       if(Date.now() - hit.errTime < _IMG_ERR_RETRY_MS) return Promise.resolve('');
-      // 超时，清除错误状态，重新加载
       _imgCache.delete(url);
       // 继续往下走，重新加载
     } else {
-      // 正在加载，加入等待队列
+      // 已在队列或正在加载：直接挂到同一个 entry 上等待，绝不重复入队
+      // （曾无条件再 push 一个 job → 同 URL 下载两次，且旧 job 的 resolve 无人接收导致永久空白）
       return new Promise(res=>hit.loading.push(res));
     }
   }
   _evictImgCache(); // 插入前检查是否需要淘汰
-  const entry = {blobUrl:'', loading:[], err:false, errTime:0, ts:Date.now()};
+  const entry = {blobUrl:'', loading:[], err:false, errTime:0, ts:Date.now(), started:false};
   _imgCache.set(url, entry);
+  const wait = new Promise(res=>entry.loading.push(res));
+  _imgQueue.push(()=>_runImgJob(entry, url));
+  _pumpImgQueue();
+  return wait;
+}
+
+/** 图片下载任务体：保证任何路径都 settle（含超时兜底），否则并发闸会永久停摆 */
+function _runImgJob(entry, url){
+  if(entry.started) return Promise.resolve();   // 同 URL 只下一次
+  entry.started = true;
   return new Promise(resolve=>{
+    let done = false;
+    const finish = (blobUrl, isErr)=>{
+      if(done) return; done = true;
+      if(isErr){ entry.err = true; entry.errTime = Date.now(); }
+      else { entry.blobUrl = blobUrl; }
+      resolve();
+      entry.loading.forEach(cb=>cb(blobUrl));
+      entry.loading = [];
+    };
+    // 超时兜底：桥接回调偶发丢失时，宁可标记失败也不要卡死整个图片队列
+    const timer = setTimeout(()=>finish('', true), 15000);
+    const done_ = (b, e)=>{ clearTimeout(timer); finish(b, e); };
+
+    const fromFetch = ()=>{
+      fetch(url, {mode:'cors', credentials:'omit'})
+        .then(r=> r.ok ? r.blob() : Promise.reject('status'+r.status))
+        .then(b=>{ try { done_(URL.createObjectURL(b), false); } catch(_) { done_('', true); } })
+        .catch(()=>done_('', true));
+    };
     // 优先通过原生桥接下载（无 CORS 限制），失败时回退到 fetch
-    callBridge('fetchImage', url)
-      .then(res=>{
-        try{
-          const bytes = atob(res.data);
-          const arr = new Uint8Array(bytes.length);
-          for(let i=0;i<bytes.length;i++) arr[i]=bytes.charCodeAt(i);
-          const blob = new Blob([arr], {type: res.type||'image/jpeg'});
-          entry.blobUrl = URL.createObjectURL(blob);
-          resolve(entry.blobUrl);
-          entry.loading.forEach(cb=>cb(entry.blobUrl));
-          entry.loading = [];
-        }catch(e){
-          // 解码失败，标记错误（可重试）
-          entry.err = true; entry.errTime = Date.now(); resolve('');
-          entry.loading.forEach(cb=>cb('')); entry.loading=[];
-        }
-      })
-      .catch(()=>{
-        // 桥接失败，尝试 fetch 作为回退（可能受 CORS 限制）
-        fetch(url, {mode:'cors', credentials:'omit'})
-          .then(r=> r.ok ? r.blob() : Promise.reject('status'+r.status))
-          .then(b=>{
-            try{
-              entry.blobUrl = URL.createObjectURL(b);
-              resolve(entry.blobUrl);
-              entry.loading.forEach(cb=>cb(entry.blobUrl));
-              entry.loading = [];
-            }catch(e){ entry.err=true; entry.errTime=Date.now(); resolve(''); entry.loading.forEach(cb=>cb('')); entry.loading=[]; }
-          })
-          .catch(()=>{
-            entry.err = true; entry.errTime = Date.now(); resolve('');
-            entry.loading.forEach(cb=>cb('')); entry.loading=[];
-          });
-      });
+    try{
+      callBridge('fetchImage', url)
+        .then(res=>{
+          try{
+            const bytes = atob(res.data);
+            const arr = new Uint8Array(bytes.length);
+            for(let i=0;i<bytes.length;i++) arr[i]=bytes.charCodeAt(i);
+            const blob = new Blob([arr], {type: res.type||'image/jpeg'});
+            done_(URL.createObjectURL(blob), false);
+          }catch(e){ done_('', true); }
+        })
+        .catch(fromFetch);
+    }catch(e){ fromFetch(); }
   });
 }
 /** 同步获取已缓存的图片URL（未缓存时返回空字符串，触发异步缓存后通过回调更新DOM） */
@@ -577,6 +599,12 @@ function restoreViewScroll(view){
 function switchView(view){
   if(view === state.currentView) return;
   saveViewScroll();
+  // 离开账号页必须停掉扫码轮询：否则二维码早已过期仍每 2s 打一次接口，
+  // 且回调找不到 DOM 后静默失败，白白耗电/耗流量。
+  if(state.currentView === 'account' && view !== 'account'){
+    if(typeof _webQrPollTimer !== 'undefined' && _webQrPollTimer){ clearInterval(_webQrPollTimer); _webQrPollTimer = null; }
+    if(typeof _tvQrPollTimer !== 'undefined' && _tvQrPollTimer){ clearInterval(_tvQrPollTimer); _tvQrPollTimer = null; }
+  }
   state.currentView = view;
   document.querySelectorAll('.ab-btn').forEach(b=>b.classList.toggle('active', b.dataset.view===view));
   const titles = {explorer:'任务列表', addtask:'新建下载', search:'搜索', account:'账号', settings:'设置', help:'帮助'};
@@ -629,7 +657,7 @@ function renderTaskList(sb){
   const filtered = sortTasksFiltered(tasks, filter);
 
   if(tasks.length === 0){
-    sb.innerHTML = `<div class="sb-empty">暂无下载任务<br>点击左侧「新建下载」开始</div>`;
+    sb.innerHTML = `<div class="sb-empty">暂无下载任务<br>点左侧图标栏的「下载」新建任务</div>`;
     return;
   }
 
@@ -1006,14 +1034,19 @@ async function deleteSelectedTasks(){
     confirmText: '删除',
     cancelText: '取消',
     onConfirm: async () => {
+      // 逐条删除并统计结果：全吞掉异常再提示「已删除 N 个」会让用户以为删了其实没删
+      let okCount = 0;
+      const failed = [];
       for(const id of ids){
-        try{ await callBridge('removeTask', id); }catch(e){}
+        try{ await callBridge('removeTask', id); okCount++; }
+        catch(e){ failed.push(id); }
       }
       state._taskSelected.clear();
       state._taskManageMode = false;
       state.selectedTaskId = null;
       state._skipAutoSelect = true;
-      toast(`已删除 ${ids.length} 个任务`, 'ok');
+      if(failed.length === 0) toast(`已删除 ${okCount} 个任务`, 'ok');
+      else toast(`已删除 ${okCount} 个，${failed.length} 个失败`, 'err');
       const freshTasks = await callBridge('getTasks');
       state._tasks = freshTasks;
       state._tasksStructSig = '';
@@ -1155,7 +1188,7 @@ function renderExplorer(eb){
           </div>
           <h1>BBDown</h1>
           <div class="ver">B站视频下载器</div>
-          <p class="lead" style="margin-top:14px">点击左侧「新建下载」开始</p>
+          <p class="lead" style="margin-top:14px">点左侧图标栏的「下载」开始 · 无需登录即可下载普通视频</p>
         </div>
       </div>`;
       return;
@@ -1249,14 +1282,35 @@ function renderAddTask(eb){
     <p class="lead">输入B站视频链接，支持批量(空格分割)</p>
     <div class="form-section">
       <div class="parse-box">
-        <input type="text" id="f_url" placeholder="视频/番剧/课程链接，或 BV/av/ep/ss/md 号" value="${esc(state._lastUrl||'')}">
+        <input type="text" id="f_url" placeholder="视频/番剧/课程链接，或 BV/av/ep/ss/md 号" value="${esc(state._lastUrl||'')}"
+          enterkeyhint="go" onkeydown="if(event.key==='Enter'){event.preventDefault();doParse();}">
+        <button class="btn btn-ghost-paste" onclick="pasteFromClipboard()" title="粘贴剪贴板链接" aria-label="粘贴">
+          <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M19 2h-4.18C14.4.84 13.3 0 12 0S9.6.84 9.18 2H5a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm-7 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2zm7 18H5V4h2v3h10V4h2v16z"/></svg>
+        </button>
         <button class="btn btn-primary" onclick="doParse()">解析</button>
       </div>
-      <div style="font-size:11px;color:var(--fg-dim);margin-top:6px">
+      <div class="hint-text" style="margin-top:6px">
         单个: <code>BV1aE5T65Ebt</code> / <code>ep12345</code> · 批量: 空格分割多个链接
       </div>
     </div>
   </div>`;
+}
+
+/** 一键粘贴剪贴板里的链接（B 站分享文案也支持，doParse 会自动过滤非链接文本） */
+async function pasteFromClipboard(){
+  try{
+    const res = await callBridge('getClipboardText');
+    const text = (res && res.text || '').trim();
+    if(!text){ toast('剪贴板为空','err'); return; }
+    const input = el('f_url');
+    if(input){
+      input.value = text;
+      state._lastUrl = text;
+      input.focus();
+    }
+  }catch(e){
+    toast('读取剪贴板失败：'+e,'err');
+  }
 }
 
 async function doParse(){
@@ -1273,7 +1327,12 @@ async function doParse(){
     const looksLikeTarget = (s)=> /^https?:\/\//i.test(s) || /^[Bb][Vv]1\w+$/.test(s)
       || /^(av|ep|ss|md)\d+$/i.test(s) || /cheese\//i.test(s);
     const urls = url.split(/\s+/).filter(s=>s.length>0).filter(looksLikeTarget);
-    if(!urls.length){ toast('未识别到有效链接或ID','err'); if(state.currentView === 'addtask') renderEditor(); return; }
+    if(!urls.length){
+      // 不要重渲染：会收起键盘、丢失输入与光标，用户需要重新点输入框
+      toast('未识别到有效链接或ID','err');
+      const inp = el('f_url'); if(inp){ inp.focus(); }
+      return;
+    }
     if(urls.length > 1){
       // 批量解析（流式增量回传，降低内存峰值，避免大列表闪退）
       state.batchResults = [];
@@ -1314,7 +1373,24 @@ async function doParse(){
     if(info.bvid){
       checkCollectionForVideo(info.bvid);
     }
-  }catch(e){ toast('解析失败：'+e,'err'); state.parsed=null; if(state.currentView === 'addtask') renderEditor(); }
+  }catch(e){
+    // 解析失败：保留用户输入与错误信息（内联红条 + 重试），不要整页重绘把链接冲掉。
+    // 之前是 toast + renderEditor()，用户回来时链接没了、错误只剩 2.6s 一闪。
+    state.parsed = null;
+    if(state.currentView === 'addtask'){
+      renderAddTask(editorBody());
+      const box = document.querySelector('.parse-box');
+      if(box && !document.querySelector('.parse-error')){
+        const err = document.createElement('div');
+        err.className = 'parse-error upper-err-banner';
+        err.innerHTML = `<span class="ueb-text">解析失败：${esc(String(e))}</span>
+          <button class="ueb-retry" onclick="doParse()">重试</button>`;
+        box.insertAdjacentElement('afterend', err);
+      }
+      const inp = el('f_url'); if(inp) inp.focus();
+    }
+    toast('解析失败：'+e,'err');
+  }
 }
 
 async function fetchPlayInfo(){
@@ -1542,9 +1618,9 @@ function renderEditor_ParseFlow(eb){
     ${info.pages.length > 1 ? `
       <div class="compact-row">
         <label class="field-label" style="margin:0;white-space:nowrap">分P选择</label>
-        <span style="font-size:11px;color:var(--fg-dim)">${state.selectedPages.size}/${info.pages.length} 已选</span>
-        <button class="btn btn-sec" style="font-size:10px;padding:3px 8px;margin-left:auto" onclick="selectAllPages(true)">全选</button>
-        <button class="btn btn-sec" style="font-size:10px;padding:3px 8px" onclick="selectAllPages(false)">取消</button>
+        <span class="page-sel-count hint-text">${state.selectedPages.size}/${info.pages.length} 已选</span>
+        <button class="btn btn-sec pill-mini" style="margin-left:auto" onclick="selectAllPages(true)">全选</button>
+        <button class="btn btn-sec pill-mini" onclick="selectAllPages(false)">取消</button>
       </div>
       <div class="page-list">
         ${info.pages.map(p=>`
@@ -1558,13 +1634,17 @@ function renderEditor_ParseFlow(eb){
   </div>`;
   eb.querySelectorAll('.page-item').forEach(n=>{
     n.onclick = (e)=>{
-      if(e.target.tagName !== 'INPUT'){
-        const cb = n.querySelector('input');
-        cb.checked = !cb.checked;
-      }
+      const cb = n.querySelector('input');
+      // 点 label 以外的区域时手动翻转 checkbox；点 checkbox 本身时浏览器已自行切换，
+      // 不能再翻一次，否则 DOM 与 Set 相反（勾上却在 Set 里删掉）。
+      if(e.target.tagName !== 'INPUT') cb.checked = !cb.checked;
       const idx = parseInt(n.dataset.idx);
-      if(state.selectedPages.has(idx)) state.selectedPages.delete(idx);
-      else state.selectedPages.add(idx);
+      // 以 checkbox 的最终状态为准同步 Set，避免两边各算一次导致错位
+      if(cb.checked) state.selectedPages.add(idx);
+      else state.selectedPages.delete(idx);
+      // 同步计数显示
+      const cntEl = document.querySelector('.page-sel-count');
+      if(cntEl && state.videoInfo) cntEl.textContent = `${state.selectedPages.size}/${state.videoInfo.pages.length} 已选`;
     };
   });
 }
@@ -2340,7 +2420,7 @@ function videoCardHTML(v, opts){
     return cu ? `<img class="vc-cover" src="${esc(cu)}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><div class="vc-cover vc-cover-ph" style="display:none">${phSvg}</div>` : `<img class="vc-cover" data-img-url="${esc(pic)}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><div class="vc-cover vc-cover-ph" style="display:none">${phSvg}</div>`;
   })() : `<div class="vc-cover vc-cover-ph">${phSvg}</div>`;
 
-  // 时长角标（与UP投稿页面 .uv-duration 样式一致）
+  // 时长角标（复用 .vc-duration 样式）
   const durationHtml = duration ? `<span class="vc-duration">${esc(String(duration))}</span>` : '';
 
   // 封面容器
@@ -2555,6 +2635,10 @@ function renderAccount(eb){
           <div class="uc-name-row" style="display:flex;align-items:center;gap:6px">
             <span class="uc-name ${primary.isVip ? 'vip-name' : ''}">${esc(primary.uname||'已登录')}</span>
             ${primary.isVip ? '<span class="uc-vip">大会员</span>' : ''}
+            <button class="uc-manage-btn" onclick="state._loginView='manage';renderEditor()">
+              <svg viewBox="0 0 24 24" width="12" height="12"><path fill="currentColor" d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+              <span>管理</span>
+            </button>
           </div>
           <div class="uc-mid">UID: ${esc(primary.mid||'')}</div>
           <div class="ls-pills">
@@ -3234,7 +3318,6 @@ function renderFavListView(){
 
 async function downloadAllFav(){
   const checks = document.querySelectorAll('.fv-check:checked');
-  if(checks.length === 0){ toast('请至少选择一个视频','err'); return; }
   if(checks.length === 0){ toast('请至少选择一个视频','err'); return; }
   const bvids = Array.from(checks).map(c=>c.dataset.bvid);
   // 直接设置视图状态，不调用 switchView 避免触发 renderEditor 显示空的新建下载页
@@ -4234,14 +4317,21 @@ function updatePillActive(group, val){
 
 /** 保存设置:只更新控件自身状态,不重渲染整页(避免闪烁) */
 async function saveSetting(key, value){
+  // 乐观写入：先改本地 state，再等原生确认。否则原生保存较慢时，
+  // 任何一次轮询触发的 renderEditor 都会把输入框重置回旧值（用户改了模板却被静默回滚）。
+  if(!state.settings) state.settings = {};
+  const prev = state.settings[key];
+  state.settings[key] = value;
   try{
     await callBridge('setSetting', key, value);
-    if(!state.settings) state.settings = {};
-    state.settings[key] = value;
     if(key === 'threads') updatePillActive('threads', value);
     else if(key === 'preferCodec') updatePillActive('codec', value);
     return true;
-  }catch(e){ toast('保存失败：'+e,'err'); return false; }
+  }catch(e){
+    state.settings[key] = prev;  // 失败回滚，避免 UI 与真实设置不一致
+    toast('保存失败：'+e,'err');
+    return false;
+  }
 }
 
 async function saveOutputDir(){
@@ -4280,7 +4370,7 @@ function renderHelp(eb){
     <p>· 例: BV1xxx BV2yyy BV3zzz</p>
     <p>· 解析后会显示所有视频，一键批量下载</p>
     <h2>登录授权</h2>
-    <p>· 点击左侧「账号」图标进入登录页</p>
+    <p>· 点左侧图标栏的「账号」图标进入登录页</p>
     <p>· 网页版登录: 使用哔哩哔哩APP扫码，可下载大会员内容</p>
     <p>· TV版授权: 使用TV版二维码授权，获取TV端access_token</p>
     <p>· 两种登录可同时使用，互不影响</p>
@@ -4289,7 +4379,7 @@ function renderHelp(eb){
     <p>· 不同API类型可能获取不同的下载地址和清晰度</p>
     <p>· 遇到下载失败时可尝试切换API类型</p>
     <h2>搜索</h2>
-    <p>· 点击左侧「搜索」图标</p>
+    <p>· 点左侧图标栏的「搜索」图标</p>
     <p>· 需先登录B站账号</p>
     <p>· 切换「UP主」或「视频」搜索类型</p>
     <p>· 搜索UP主可查看投稿视频列表</p>
@@ -4360,6 +4450,13 @@ function handleBackButton(){
   // 2. 管理模式 → 退出管理模式
   if(state._taskManageMode){
     exitTaskManage();
+    return true;
+  }
+  // 2.5 UP 投稿多选 → 只退出多选态，保留已选（用户按返回通常是想取消多选，
+  //     而不是丢掉跨页辛苦选的视频；清空由工具条里的显式入口负责）
+  if(state._upperSelMode){
+    state._upperSelMode = false;
+    renderEditor();
     return true;
   }
   // 3. 任务详情 → 返回任务列表
