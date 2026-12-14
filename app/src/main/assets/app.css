@@ -460,12 +460,6 @@ input::placeholder,textarea::placeholder{color:var(--fg-dim);opacity:.6}
 /* ===== 解析流程组件 ===== */
 .parse-box{display:flex;gap:8px;margin-bottom:14px}
 .parse-box input{flex:1}
-/* 「粘贴」次级按钮：贴边紧凑，不与主「解析」抢视觉权重 */
-.btn.btn-ghost-paste{flex:0 0 auto;padding:0;width:38px;display:inline-flex;align-items:center;justify-content:center;
-  background:var(--bg-input);color:var(--fg-dim);
-  border:1px solid var(--border-light);border-radius:8px;font-size:13px;font-weight:500;
-  transition:all var(--dur-fast) var(--ease-out)}
-.btn.btn-ghost-paste:active{transform:scale(.94);background:var(--bg-hover)}
 /* 统一的小号说明文字（替代散落的内联 font-size:11px;color:var(--fg-dim)） */
 .hint-text{font-size:11.5px;color:var(--fg-dim);line-height:1.5}
 /* 紧凑行内小按钮：11.5px 字号（10px 中文笔画糊）、28px 高，符合触控下探

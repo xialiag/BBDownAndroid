@@ -2379,26 +2379,6 @@ class BBDownBridge(private val context: Context, private val webView: WebView) {
         else -> ""
     }
 
-    // ==================== 剪贴板 ====================
-
-    /** 读取剪贴板文本（一键粘贴链接）。Android 10+ 只有前台有焦点时可以读，失败返回空串。 */
-    @JavascriptInterface
-    fun getClipboardText(reqId: Int) {
-        try {
-            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-            val clip = cm.primaryClip
-            val text = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).coerceToText(context)?.toString() ?: "" else ""
-            ok(reqId, JSONObject().put("text", text))
-        } catch (e: SecurityException) {
-            // Android 12+ 应用非前台焦点时读剪贴板会抛 SecurityException。
-            // 这不是"失败"而是"系统不允许现在读"，返回空串让前端提示"剪贴板为空/不可读"。
-            Logger.w("Bridge", "读取剪贴板被系统拒绝（应用可能不在前台）")
-            ok(reqId, JSONObject().put("text", ""))
-        } catch (e: Exception) {
-            err(reqId, "读取剪贴板失败: ${e.message}")
-        }
-    }
-
     // ==================== 打开B站App ====================
 
     /** 打开哔哩哔哩手机App，直接跳转到授权确认页面

@@ -1284,9 +1284,6 @@ function renderAddTask(eb){
       <div class="parse-box">
         <input type="text" id="f_url" placeholder="视频/番剧/课程链接，或 BV/av/ep/ss/md 号" value="${esc(state._lastUrl||'')}"
           enterkeyhint="go" onkeydown="if(event.key==='Enter'){event.preventDefault();doParse();}">
-        <button class="btn btn-ghost-paste" onclick="pasteFromClipboard()" title="粘贴剪贴板链接" aria-label="粘贴">
-          <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M19 2h-4.18C14.4.84 13.3 0 12 0S9.6.84 9.18 2H5a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm-7 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2zm7 18H5V4h2v3h10V4h2v16z"/></svg>
-        </button>
         <button class="btn btn-primary" onclick="doParse()">解析</button>
       </div>
       <div class="hint-text" style="margin-top:6px">
@@ -1294,23 +1291,6 @@ function renderAddTask(eb){
       </div>
     </div>
   </div>`;
-}
-
-/** 一键粘贴剪贴板里的链接（B 站分享文案也支持，doParse 会自动过滤非链接文本） */
-async function pasteFromClipboard(){
-  try{
-    const res = await callBridge('getClipboardText');
-    const text = (res && res.text || '').trim();
-    if(!text){ toast('剪贴板为空','err'); return; }
-    const input = el('f_url');
-    if(input){
-      input.value = text;
-      state._lastUrl = text;
-      input.focus();
-    }
-  }catch(e){
-    toast('读取剪贴板失败：'+e,'err');
-  }
 }
 
 async function doParse(){
